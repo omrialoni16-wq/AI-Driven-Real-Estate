@@ -1,5 +1,5 @@
 import Property from "../models/Property.js";
-import { filterPropertiesService } from "./PropertyService.js";
+import { escapeRegex, filterPropertiesService } from "./PropertyService.js";
 
 const DEFAULT_IMG =
   "https://images.pexels.com/photos/106399/pexels-photo-106399.jpeg";
@@ -38,7 +38,7 @@ export const agentAddProperty = async (args) => {
 
 export const agentSearchPrices = async ({ city, type, rooms }) => {
   const match = {};
-  if (city?.trim()) match.city = { $regex: new RegExp(city.trim(), "i") };
+  if (city?.trim()) match.city = { $regex: new RegExp(escapeRegex(city.trim()), "i") };
   if (type?.trim()) match.type = type.trim();
   if (rooms != null) {
     const r = Number(rooms);

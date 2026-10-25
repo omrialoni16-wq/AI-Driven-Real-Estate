@@ -3,15 +3,9 @@ import rateLimit from "express-rate-limit";
 import { demoLogin, login, logout, me, register } from "../controllers/authController.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { blockDemo } from "../middleware/blockDemo.js";
+import { limitFromEnv } from "../config/rateLimit.js";
 
 const router = express.Router();
-
-// Blank counts as unset: Number("") is 0, and a limit of 0 blocks every request.
-const limitFromEnv = (name, fallback) => {
-  const raw = process.env[name]?.trim();
-  const parsed = raw ? Number(raw) : NaN;
-  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
-};
 
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,

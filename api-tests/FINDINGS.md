@@ -1,13 +1,14 @@
 # Findings
 
-**15 findings: 6 crashes, 4 validation gaps, 5 design issues. 5 are medium severity, 10 are low. None allows access without logging in.**
+**15 findings recorded, 3 since fixed (F3, F10, F15). The 12 open ones: 5 crashes, 3 validation gaps, 4 design issues; 3 are medium severity, 9 are low. None allows access without logging in.**
 
-| Group | Count | Findings | Covered by a test |
+| Group | Open | Findings | Covered by a test |
 |---|---|---|---|
-| Crashes: bad input causes a 500 | 6 | F1–F6 | 6 of 6 |
-| Missing validation: bad input is accepted or ignored | 4 | F8–F11 | 3 of 4 (F10 needs a large dataset) |
-| Design issues | 5 | F7, F12–F15 | 2 of 5 (F12 is non-deterministic, F14 is manual, F15 is about startup) |
-| **Total** | **15** | | **11 findings, 15 test cases (all strict xfail)** |
+| Crashes: bad input causes a 500 | 5 | F1, F2, F4–F6 | 5 of 5 |
+| Missing validation: bad input is accepted or ignored | 3 | F8, F9, F11 | 3 of 3 |
+| Design issues | 4 | F7, F12–F14 | 2 of 4 (F12 is non-deterministic, F14 is manual) |
+| **Total open** | **12** | | **10 findings, 12 test cases (all strict xfail)** |
+| [Fixed](#fixed) | 3 | F3, F10, F15 | F3's 3 tests now pass as regular tests |
 
 Weaknesses in the Real Estate API, found while building this test suite by reading the code and then confirming each one against a running server.
 
@@ -27,21 +28,22 @@ curl -s -c jar.txt -H 'Content-Type: application/json' \
 | **Crashes: bad input causes a 500** | | | |
 | [F1](#f1-an-id-that-isnt-an-objectid-causes-a-500) | An id that isn't an ObjectId causes a 500 | Low | ✔ ×3 |
 | [F2](#f2-an-invalid-value-in-an-update-causes-a-500) | An invalid value in an update causes a 500 | Low | ✔ |
-| [F3](#f3-the-city-filter-treats-user-text-as-a-regular-expression) | The city filter treats user text as a regular expression | **Medium** | ✔ ×3 |
 | [F4](#f4-a-non-numeric-minprice-causes-a-500) | A non-numeric `minPrice` causes a 500 | Low | ✔ |
 | [F5](#f5-a-chat-history-that-isnt-a-list-causes-a-500) | A chat `history` that isn't a list causes a 500 | Low | ✔ |
 | [F6](#f6-a-request-from-a-disallowed-origin-causes-a-500) | A request from a disallowed origin causes a 500 | Low | ✔ |
 | **Missing validation: bad input is accepted or ignored** | | | |
 | [F8](#f8-a-negative-price-is-accepted) | A negative price is accepted | **Medium** | ✔ |
 | [F9](#f9-any-text-is-accepted-as-a-property-type) | Any text is accepted as a property type | Low | ✔ |
-| [F10](#f10-the-page-size-has-no-upper-limit) | The page size has no upper limit | **Medium** | code review |
 | [F11](#f11-a-single-tag-filter-is-silently-ignored) | A single tag filter is silently ignored | Low | ✔ |
 | **Design issues** | | | |
 | [F7](#f7-some-errors-come-back-as-html-pages-with-stack-traces) | Some errors come back as HTML pages with stack traces | Low | ✔ |
 | [F12](#f12-the-chat-client-controls-the-whole-conversation-history) | The chat client controls the whole conversation history | **Medium** | code review |
 | [F13](#f13-logout-doesnt-revoke-the-session-token) | Logout doesn't revoke the session token | **Medium** | ✔ |
 | [F14](#f14-error-responses-expose-internal-error-messages) | Error responses expose internal error messages | Low | manual |
-| [F15](#f15-the-whole-server-refuses-to-start-without-a-groq-api-key) | The whole server refuses to start without a Groq API key | Low | CI setup |
+| **[Fixed](#fixed)** | | | |
+| [F3](#f3-the-city-filter-treats-user-text-as-a-regular-expression) | The city filter treated user text as a regular expression | **Medium** | ✔ ×3, now passing |
+| [F10](#f10-the-page-size-has-no-upper-limit) | The page size had no upper limit | **Medium** | code review |
+| [F15](#f15-the-whole-server-refuses-to-start-without-a-groq-api-key) | The whole server refused to start without a Groq API key | Low | CI setup |
 
 **Severity, in plain terms.** *Medium*: misuse can cause real harm (bad data shown to users, the server overloaded, access that outlives a logout). *Low*: the wrong status code, a confusing error, or information that helps an attacker a little. Nothing found allows access without logging in: every admin endpoint rejected every unauthenticated or forged request (`tests/test_authorization.py`).
 
@@ -70,19 +72,6 @@ A 500 is a finding even when nothing breaks. It tells the client "the server fai
 - **Severity:** Low. Data is protected; the client is told the server failed instead of what it did wrong.
 - **Reproduce:** `curl -s -b jar.txt -X PUT -H 'Content-Type: application/json' -d '{"rooms":-1}' http://localhost:5001/api/properties/<id>`
 - **Test:** `test_validation.py::test_updating_a_property_with_an_invalid_value_is_rejected_with_400_and_not_saved`
-
-### F3: The city filter treats user text as a regular expression
-
-- **Input:** the `city` query parameter on `GET /api/properties` and `GET /api/search`.
-- **What happens:** the text is compiled with `new RegExp(city)`, so it's interpreted as a pattern, not as text:
-  - `city=(` is an invalid pattern: `500` (`"Invalid regular expression: /(/"`).
-  - `city=.` is a wildcard: it matches **every** city.
-  - A crafted pattern (e.g. nested repetition like `(a+)+$`) can make the regex engine run for a very long time on long city names: the "ReDoS" class of bug. *Not tested; inferred from the code.*
-- **What should happen:** the text is matched literally (escape it before building the regex, or use a plain case-insensitive comparison), and an empty or odd value is never a 500.
-- **Where:** [PropertyService.js:14](../backend/src/service/PropertyService.js#L14) and [:135](../backend/src/service/PropertyService.js#L135), in two separate functions, so both need the fix.
-- **Severity:** Medium. Public, unauthenticated input reaches a regex engine: wrong results today, and a possible way to tie up the server.
-- **Reproduce:** `curl -s 'http://localhost:5001/api/search?city=('` (500) and `curl -s 'http://localhost:5001/api/search?city=.'` (every property).
-- **Tests:** `test_search_and_filtering.py::test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error` (both endpoints) and `::test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot`. The suite's own test data uses strictly alphanumeric city names because of this finding.
 
 ### F4: A non-numeric `minPrice` causes a 500
 
@@ -136,15 +125,6 @@ A 500 is a finding even when nothing breaks. It tells the client "the server fai
 - **Reproduce:** as F8 with `"type":"Castle"`.
 - **Test:** `test_validation.py::test_creating_a_property_with_one_invalid_field_is_rejected_with_400_naming_that_field[unknown property type]`
 
-### F10: The page size has no upper limit
-
-- **Input:** `GET /api/properties?limit=1000000`.
-- **What happens:** every matching property is returned in one response. The 5000 cap applies only to the reported *count*, not to the query.
-- **What should happen:** `limit` capped (e.g. at 100), or rejected above the cap.
-- **Where:** [PropertyService.js:22](../backend/src/service/PropertyService.js#L22), `Math.max(1, ...)` with no `Math.min`.
-- **Severity:** Medium. Anyone, without logging in, can make the server load and serialize the whole collection in one request: an easy way to slow it down, and to scrape all the data at once.
-- **Test:** none. It can't be observed on the small test database; a test would need thousands of properties. Found by code review.
-
 ### F11: A single tag filter is silently ignored
 
 - **Input:** `GET /api/search?tags=balcony` (one tag).
@@ -197,18 +177,45 @@ A 500 is a finding even when nothing breaks. It tells the client "the server fai
 - **Input:** any request that fails in the property controllers (e.g. F1, F2, or an invalid create).
 - **What happens:** the raw `error.message` is returned, e.g. `"apartments validation failed: ..."` or `"Cast to ObjectId failed ... at path \"_id\" for model \"apartments\""`, revealing collection names, the ODM in use, and internal field paths.
 - **What should happen:** a message written for the client ("rooms must be 0 or more"), with the internal detail only in the server log.
-- **Where:** `error: error.message` in [PropertyController.js](../backend/src/controllers/PropertyController.js) (lines 31, 45, 65, 83, 111).
+- **Where:** [PropertyController.js](../backend/src/controllers/PropertyController.js). **Partly fixed:** the 500 responses no longer include `error.message`, and a non-validation failure on create is a plain 500. What remains is the 400 on create, which still returns Mongoose's validation message because it names the invalid field.
 - **Severity:** Low. It makes the next attack slightly easier; nothing is exposed directly.
 - **Test:** none of its own. The bodies are visible in the F1/F2 xfail output (`pytest --runxfail`). A strict "no internals" test would conflict with the useful part of the current messages (they name the invalid field), so it's left to the fix.
+
+## Fixed
+
+Kept for the record, with the fix. Their ids are not reused.
+
+### F3: The city filter treats user text as a regular expression
+
+- **Input:** the `city` query parameter on `GET /api/properties` and `GET /api/search`.
+- **What happens:** the text is compiled with `new RegExp(city)`, so it's interpreted as a pattern, not as text:
+  - `city=(` is an invalid pattern: `500` (`"Invalid regular expression: /(/"`).
+  - `city=.` is a wildcard: it matches **every** city.
+  - A crafted pattern (e.g. nested repetition like `(a+)+$`) can make the regex engine run for a very long time on long city names: the "ReDoS" class of bug. *Not tested; inferred from the code.*
+- **What should happen:** the text is matched literally (escape it before building the regex, or use a plain case-insensitive comparison), and an empty or odd value is never a 500.
+- **Where:** [PropertyService.js:14](../backend/src/service/PropertyService.js#L14) and [:135](../backend/src/service/PropertyService.js#L135), in two separate functions, so both need the fix.
+- **Severity:** Medium. Public, unauthenticated input reaches a regex engine: wrong results today, and a possible way to tie up the server.
+- **Reproduce:** `curl -s 'http://localhost:5001/api/search?city=('` (500) and `curl -s 'http://localhost:5001/api/search?city=.'` (every property).
+- **Fixed:** `escapeRegex` in PropertyService.js escapes the text before it becomes a regex, in both services and in the AI agent's price search, so the city is matched literally.
+- **Tests:** `test_search_and_filtering.py::test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error` (both endpoints) and `::test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot`, now regular passing tests. The suite's own test data uses strictly alphanumeric city names because of this finding.
+
+### F10: The page size has no upper limit
+
+- **Input:** `GET /api/properties?limit=1000000`.
+- **What happens:** every matching property is returned in one response. The 5000 cap applies only to the reported *count*, not to the query.
+- **What should happen:** `limit` capped (e.g. at 100), or rejected above the cap.
+- **Where:** [PropertyService.js:22](../backend/src/service/PropertyService.js#L22), `Math.max(1, ...)` with no `Math.min`.
+- **Severity:** Medium. Anyone, without logging in, can make the server load and serialize the whole collection in one request: an easy way to slow it down, and to scrape all the data at once.
+- **Fixed:** `limit` is capped at 100 (`MAX_PAGE_SIZE` in PropertyService.js). The frontend asks for 21.
+- **Test:** none. It can't be observed on the small test database; a test would need thousands of properties. Found by code review.
 
 ### F15: The whole server refuses to start without a Groq API key
 
 - **Input:** starting the backend with `GROQ_API_KEY` unset or empty.
 - **What happens:** the server crashes at startup with `Missing credentials. Please pass an apiKey...`. The OpenAI SDK client is created when `chatController.js` is imported, and `PropertyRoutes.js` imports it, so **every** endpoint goes down, including login and the public listing, not just the AI chat.
 - **What should happen:** an optional external integration must not be able to take down authentication and public listings. The rest of the API runs without the key, and only `/api/chat` answers with an error (e.g. `503`, "AI assistant not configured").
-- **Fix direction (not implemented):** create the Groq client lazily, on the first chat request, instead of at import time. A missing key then becomes a chat-only error.
+- **Fixed:** the Groq client is created on the first chat request (`getGroqClient`). Without a key the rest of the API runs, and `/api/chat` answers `503` ("The AI assistant is not configured.").
 - **Where:** [chatController.js:8-11](../backend/src/controllers/chatController.js#L8-L11), imported at [PropertyRoutes.js:11](../backend/src/routes/PropertyRoutes.js#L11).
 - **Severity:** Low. No data or access is at risk, but a missing or revoked key for one optional feature takes down login and the public site.
 - **Reproduce:** start the backend with `GROQ_API_KEY=` (empty) and watch it exit.
 - **Test:** none. It's about process startup, which a black-box HTTP suite can't observe. Found while building CI: the workflow passes a non-secret placeholder key (`ci-placeholder-no-external-calls`) because the fast run never calls Groq.
-

@@ -2,6 +2,14 @@ import Property from "../models/Property.js";
 import Inquiry from "../models/Inquiry.js";
 import { geocodeAddress } from "./GeocodeService.js";
 
+// The city filter is user text, matched literally: escaped before it becomes a
+// regex, so "(" or "." are plain characters and no pattern can make MongoDB
+// backtrack for a long time.
+export const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Without a cap, ?limit=100000 returns the whole collection in one response.
+const MAX_PAGE_SIZE = 100;
+
 export const fetchPropertiesWithPagination = async (
   filters = {},
   page = 1,
@@ -12,7 +20,7 @@ export const fetchPropertiesWithPagination = async (
 
     const { city, maxPrice, type } = filters;
     if (city?.trim()) {
-      query.city = { $regex: new RegExp(city.trim(), "i") };
+      query.city = { $regex: new RegExp(escapeRegex(city.trim()), "i") };
     }
 
     if (type?.trim() && type !== "All") {
@@ -20,7 +28,7 @@ export const fetchPropertiesWithPagination = async (
     }
 
     const pageNum = Math.max(1, Number(page) || 1);
-    const limitNum = Math.max(1, Number(limit) || 21);
+    const limitNum = Math.min(MAX_PAGE_SIZE, Math.max(1, Number(limit) || 21));
     const maxProperties = 5000;
     const skip = (pageNum - 1) * limitNum;
     const priceFilter =
@@ -136,7 +144,7 @@ export const filterPropertiesService = async (filters = {}) => {
     tags,
   } = filters || {};
   if (city?.trim()) {
-    query.city = { $regex: new RegExp(city.trim(), "i") };
+    query.city = { $regex: new RegExp(escapeRegex(city.trim()), "i") };
   }
 
   if (type?.trim() && type !== "All") {

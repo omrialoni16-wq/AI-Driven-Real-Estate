@@ -114,12 +114,11 @@ def test_a_page_past_the_end_returns_200_with_no_properties(api, listing):
     assert (body["currentPage"], body["totalProperties"]) == (99, 3)
 
 
-# ─── User input reaching a regex / a number cast (FINDINGS F3, F4) ───────────
-# The city filter is built with `new RegExp(city)`, so the user's text is
-# interpreted as a regular expression, not as plain text.
+# ─── User input reaching a regex / a number cast (F3 fixed, FINDINGS F4) ─────
+# The city filter is user text matched literally: the service escapes it before
+# building the regex. These tests were the strict xfails for the former F3.
 
 
-@known_bug("F3", "an unbalanced '(' is an invalid regex; new RegExp throws and the endpoint returns 500")
 @pytest.mark.parametrize("endpoint", ["list_properties", "search_properties"])
 def test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error(api, endpoint):
     # Both endpoints build the regex in separate service functions, so each needs its own fix.
@@ -128,7 +127,6 @@ def test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error(api, e
     assert response.status_code < 500, f"city='(' caused HTTP {response.status_code}: {response.text[:200]}"
 
 
-@known_bug("F3", "'.' is a regex wildcard, so city='.' matches every city instead of none")
 def test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot(api, created_property):
     # created_property's city is alphanumeric: no literal "." in it. A plain-text
     # filter for "." must not return it; a regex "." matches any character.

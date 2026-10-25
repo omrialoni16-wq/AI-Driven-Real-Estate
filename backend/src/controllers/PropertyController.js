@@ -28,7 +28,6 @@ export const getAllProperties = async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Server Error: Could not fetch properties",
-      error: error.message,
     });
   }
 };
@@ -40,10 +39,15 @@ export const addProperty = async (req, res) => {
     res.status(201).json(savedPropertyController);
   } catch (error) {
     console.error("Error adding property:", error);
-    res.status(400).json({
-      message: "Error adding property. Check your data.",
-      error: error.message,
-    });
+    // A validation message names the bad field, which the admin form needs;
+    // anything else is a server fault and its details stay in the log.
+    if (error.name === "ValidationError" || error.name === "CastError") {
+      return res.status(400).json({
+        message: "Error adding property. Check your data.",
+        error: error.message,
+      });
+    }
+    res.status(500).json({ message: "Error adding property" });
   }
 };
 
@@ -60,10 +64,7 @@ export const updateProperty = async (req, res) => {
     res.status(200).json(updatedProperty);
   } catch (error) {
     console.error("Error updating property:", error);
-    res.status(500).json({
-      message: "Error updating property",
-      error: error.message,
-    });
+    res.status(500).json({ message: "Error updating property" });
   }
 };
 
@@ -80,7 +81,7 @@ export const removeProperty = async (req, res) => {
       .json({ message: "Property deleted successfully!", deletedProperty });
   } catch (error) {
     console.error("Error deleting property:", error);
-    res.status(500).json({ message: "Error occurred", error: error.message });
+    res.status(500).json({ message: "Error occurred" });
   }
 };
 
@@ -108,7 +109,6 @@ export const getPropertyLocation = async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Server Error: Could not retrieve property location",
-      error: error.message,
     });
   }
 };

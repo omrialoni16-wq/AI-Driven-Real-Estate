@@ -17,11 +17,11 @@ def unique_suffix() -> str:
 def unique_city() -> str:
     """A city name no other property has, so a search by city finds exactly one test's data.
 
-    Strictly alphanumeric on purpose: the backend passes the `city` filter
-    straight into `new RegExp(city)` (FINDINGS F3). A regex metacharacter would
-    change the search's meaning: "." matches any character, and "(" crashes the
-    endpoint with a 500. Letters and hex digits are literal in a regex, so the
-    filter behaves like the plain substring match the tests assume.
+    Strictly alphanumeric on purpose: the backend used to pass the `city` filter
+    straight into `new RegExp(city)` (FINDINGS F3, now fixed by escaping it),
+    where "." matched any character and "(" crashed the endpoint. Letters and
+    hex digits are literal either way, so the filter behaves like the plain
+    substring match the tests assume.
     """
     return f"Testcity{unique_suffix()}"
 

@@ -1,15 +1,25 @@
 import OpenAI from "openai";
 import DemoChat from "../models/DemoChat.js";
+import { limitFromEnv } from "../config/rateLimit.js";
 import {
   agentAddProperty,
   agentSearchPrices,
   agentSearchProperties,
 } from "../service/AgentService.js";
 
-const openai = new OpenAI({
-  apiKey: process.env.GROQ_API_KEY,
-  baseURL: "https://api.groq.com/openai/v1",
-});
+// Created on the first chat request, not at import time: without GROQ_API_KEY
+// only the chat fails, instead of the whole server (login, listings) refusing
+// to start.
+let groqClient = null;
+
+function getGroqClient() {
+  if (!process.env.GROQ_API_KEY?.trim()) return null;
+  groqClient ??= new OpenAI({
+    apiKey: process.env.GROQ_API_KEY,
+    baseURL: "https://api.groq.com/openai/v1",
+  });
+  return groqClient;
+}
 
 const PROPERTY_TYPES = [
   "דירה",
@@ -168,6 +178,18 @@ DEMO MODE: this user is a portfolio visitor trying a read-only demo, and this is
 
 // ─── Demo: one message per demo session ──────────────────────────────────────
 
+// Across all visitors together, so the Groq bill stays bounded even if someone
+// rotates IPs and demo sessions. demo_chats holds the last hour's messages.
+const DEMO_CHAT_HOURLY_CAP = limitFromEnv("DEMO_CHAT_HOURLY_CAP", 30);
+const HOUR_MS = 60 * 60 * 1000;
+
+async function isDemoChatOverHourlyCap() {
+  const usedLastHour = await DemoChat.countDocuments({
+    usedAt: { $gte: new Date(Date.now() - HOUR_MS) },
+  });
+  return usedLastHour >= DEMO_CHAT_HOURLY_CAP;
+}
+
 // Inserting the demoId succeeds once; a second insert is a duplicate key.
 async function claimDemoChat(demoId) {
   try {
@@ -215,7 +237,7 @@ async function runAgentLoop(messages, isDemo) {
   const maxIterations = isDemo ? DEMO_MAX_TOOL_ITERATIONS : MAX_TOOL_ITERATIONS;
 
   for (let i = 0; i < maxIterations; i++) {
-    const response = await openai.chat.completions.create({
+    const response = await getGroqClient().chat.completions.create({
       model: AGENT_MODEL,
       messages,
       tools: TOOLS,
@@ -270,6 +292,17 @@ export const handleChat = async (req, res) => {
       return res
         .status(400)
         .json({ error: "Missing 'message' in request body." });
+    }
+
+    if (!getGroqClient()) {
+      return res.status(503).json({ message: "The AI assistant is not configured." });
+    }
+
+    if (isDemo && (await isDemoChatOverHourlyCap())) {
+      return res.status(429).json({
+        code: "DEMO_CHAT_BUSY",
+        message: "The demo chat is busy. Please try again later.",
+      });
     }
 
     if (isDemo && !(await claimDemoChat(req.user.demoId))) {
