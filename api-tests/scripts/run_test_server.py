@@ -41,7 +41,7 @@ TEST_INQUIRY_RATE_LIMIT_MAX = "1000"
 TEST_DEMO_RATE_LIMIT_MAX = "1000"
 TEST_DEMO_CHAT_RATE_LIMIT_MAX = "1000"
 TEST_DEMO_CHAT_HOURLY_CAP = "1000"
-# Map lookups allow 30 per 15 minutes per IP.
+# Map lookups allow 3 per 15 minutes per IP.
 TEST_LOCATION_RATE_LIMIT_MAX = "1000"
 
 

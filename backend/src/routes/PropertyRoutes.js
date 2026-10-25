@@ -32,7 +32,7 @@ const demoChatLimiter = rateLimit({
 // users, so this keeps one visitor from walking the whole catalogue.
 const locationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: limitFromEnv("LOCATION_RATE_LIMIT_MAX", 30),
+  limit: limitFromEnv("LOCATION_RATE_LIMIT_MAX", 3),
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: "Too many map lookups. Please try again later." },
