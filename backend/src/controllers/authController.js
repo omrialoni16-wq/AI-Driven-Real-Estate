@@ -17,7 +17,9 @@ const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8x/Ax9U8f7q0j2u1yQ0m8b6nB6bU1O
 
 const baseCookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  // Vercel sets VERCEL=1, so the cookie stays https-only there even if
+  // NODE_ENV isn't set to production (same check as trust proxy in server.js).
+  secure: process.env.NODE_ENV === "production" || !!process.env.VERCEL,
   sameSite: "lax",
 };
 

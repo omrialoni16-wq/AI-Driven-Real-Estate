@@ -20,6 +20,26 @@ const DEMO_WELCOME_MESSAGE = `היי! זה מצב דמו, ואפשר לשלוח 
 
 אפשר לכתוב שאלה משלך או לבחור אחת מהדוגמאות למטה.`;
 
+// Same limit as MAX_MESSAGE_LENGTH in chatController.js.
+const MAX_MESSAGE_LENGTH = 1000;
+// The server accepts at most 10kb per request and the history grows with every
+// turn, so only the newest part that fits is sent.
+const MAX_HISTORY_BYTES = 5000;
+
+// Starts at a user message, so no tool result is sent without the call it answers.
+function trimHistory(history) {
+  const encoder = new TextEncoder();
+  let start = 0;
+  while (
+    start < history.length &&
+    encoder.encode(JSON.stringify(history.slice(start))).length > MAX_HISTORY_BYTES
+  ) {
+    start++;
+  }
+  while (start < history.length && history[start].role !== "user") start++;
+  return history.slice(start);
+}
+
 const DEMO_SUGGESTIONS = [
   "מה המחיר הממוצע לדירת 4 חדרים בתל אביב?",
   "תמצא לי דירה בחיפה עד 2 מיליון ש״ח",
@@ -57,7 +77,7 @@ function AIChat({ isDemo = false, onActionCompleted }) {
     try {
       const response = await api.post("/api/chat", {
         message: userMessage.text,
-        history: chatHistory,
+        history: trimHistory(chatHistory),
       });
       const aiMessage = { text: response.data.reply, sender: "ai" };
       setMessages((prev) => [...prev, aiMessage]);
@@ -79,9 +99,17 @@ function AIChat({ isDemo = false, onActionCompleted }) {
       } else if (code === "DEMO_CHAT_BUSY") {
         text = "צ'אט הדמו עמוס כרגע. נסה/י שוב בעוד כמה דקות.";
         setIsDemoMessageUsed(false); // the server didn't count it
+      } else if (code === "DEMO_CHAT_DAILY_LIMIT") {
+        text = "צ'אט הדמו הגיע למכסה היומית. נסה/י שוב מחר.";
+      } else if (code === "ADMIN_CHAT_LIMIT") {
+        text = "נשלחו יותר מדי הודעות בשעה האחרונה. נסה/י שוב מאוחר יותר.";
+      } else if (code === "AI_BUSY") {
+        text = isDemo
+          ? "העוזר עמוס כרגע. אפשר לצאת ממצב הדמו ולהיכנס שוב בעוד כמה דקות."
+          : "העוזר עמוס כרגע. נסה/י שוב בעוד כמה דקות.";
       } else if (isDemo) {
-        // The server gives the message back when it fails, so let them retry.
-        setIsDemoMessageUsed(false);
+        // The server doesn't give a failed demo message back; a new demo session has a new one.
+        text = "אירעה שגיאה. כדי לנסות שוב, צא/י ממצב הדמו והיכנס/י מחדש.";
       }
       setMessages((prev) => [...prev, { text, sender: "ai" }]);
     } finally {
@@ -177,6 +205,7 @@ function AIChat({ isDemo = false, onActionCompleted }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+          maxLength={MAX_MESSAGE_LENGTH}
           placeholder={isInputLocked ? "הודעת הדמו נוצלה" : "הקלד/י הודעה…"}
           disabled={isInputLocked}
           className="rounded-full"

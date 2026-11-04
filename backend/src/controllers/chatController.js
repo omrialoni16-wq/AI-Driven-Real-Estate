@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import DemoChat from "../models/DemoChat.js";
-import { limitFromEnv } from "../config/rateLimit.js";
+import { limitFromEnv, MongoRateLimitStore } from "../config/rateLimit.js";
 import {
   agentAddProperty,
   agentSearchPrices,
@@ -12,11 +12,17 @@ import {
 // to start.
 let groqClient = null;
 
+// The SDK's defaults (10 minutes, 2 retries) would keep a stuck request, and the
+// serverless function around it, running long after any answer is useful.
+const GROQ_TIMEOUT_MS = 20 * 1000;
+
 function getGroqClient() {
   if (!process.env.GROQ_API_KEY?.trim()) return null;
   groqClient ??= new OpenAI({
     apiKey: process.env.GROQ_API_KEY,
     baseURL: "https://api.groq.com/openai/v1",
+    timeout: GROQ_TIMEOUT_MS,
+    maxRetries: 1,
   });
   return groqClient;
 }
@@ -31,7 +37,15 @@ const PROPERTY_TYPES = [
 ];
 const MAX_TOOL_ITERATIONS = 8;
 const DEMO_MAX_TOOL_ITERATIONS = 4;
+// Output tokens per Groq call, reasoning included. Without a cap one prompt can
+// make the model write tens of thousands of tokens, and output is the priced part.
+const MAX_COMPLETION_TOKENS = 4096;
+const DEMO_MAX_COMPLETION_TOKENS = 2048;
 const AGENT_MODEL = "openai/gpt-oss-20b";
+const FALLBACK_REPLY = "לא הצלחתי להשלים את הבקשה. נסה/י שוב.";
+// Keeps each request well under express.json's 10kb limit (AIChat.jsx trims the
+// history it sends to fit next to a message this long).
+const MAX_MESSAGE_LENGTH = 1000;
 
 const CITY_MAP = {
   "tel aviv": "תל אביב",
@@ -178,27 +192,53 @@ DEMO MODE: this user is a portfolio visitor trying a read-only demo, and this is
 
 // ─── Demo: one message per demo session ──────────────────────────────────────
 
-// Across all visitors together, so the Groq bill stays bounded even if someone
-// rotates IPs and demo sessions. demo_chats holds the last hour's messages.
-const DEMO_CHAT_HOURLY_CAP = limitFromEnv("DEMO_CHAT_HOURLY_CAP", 30);
+// Across all visitors together, so Groq usage stays bounded even if someone
+// rotates IPs and demo sessions.
+const DEMO_CHAT_HOURLY_CAP = limitFromEnv("DEMO_CHAT_HOURLY_CAP", 10);
+// Groq's free tier allows about 200K tokens a day for the whole account, and a
+// demo message can use several thousand. This keeps visitors from using up the
+// quota the real admin's chat runs on too.
+const DEMO_CHAT_DAILY_CAP = limitFromEnv("DEMO_CHAT_DAILY_CAP", 20);
 const HOUR_MS = 60 * 60 * 1000;
 
-async function isDemoChatOverHourlyCap() {
-  const usedLastHour = await DemoChat.countDocuments({
-    usedAt: { $gte: new Date(Date.now() - HOUR_MS) },
-  });
-  return usedLastHour >= DEMO_CHAT_HOURLY_CAP;
+const demoChatsThisHour = new MongoRateLimitStore("demo-chat-hourly");
+demoChatsThisHour.init({ windowMs: HOUR_MS });
+const demoChatsToday = new MongoRateLimitStore("demo-chat-daily");
+demoChatsToday.init({ windowMs: 24 * HOUR_MS });
+
+// Counts one more demo message against a cap shared by all visitors. The count
+// is one atomic update, so in a burst of parallel requests each gets its own
+// number and exactly `cap` of them get through.
+async function takeFromCap(counter, cap) {
+  const { totalHits } = await counter.increment("all");
+  if (totalHits <= cap) return true;
+  await counter.decrement("all");
+  return false;
 }
 
 // Inserting the demoId succeeds once; a second insert is a duplicate key.
+// A claimed message is never given back, even if the chat then fails: Groq may
+// already have used tokens on it, and a refund would let failing requests repeat
+// outside the caps. The visitor can start a new demo session instead.
+// Answers "claimed", "used", "busy" or "daily_limit".
 async function claimDemoChat(demoId) {
   try {
     await DemoChat.create({ _id: demoId });
-    return true;
   } catch (error) {
-    if (error.code === 11000) return false;
+    if (error.code === 11000) return "used";
     throw error;
   }
+
+  // Over a cap, the claim is given back so this session can try again later.
+  if (!(await takeFromCap(demoChatsThisHour, DEMO_CHAT_HOURLY_CAP))) {
+    await DemoChat.deleteOne({ _id: demoId });
+    return "busy";
+  }
+  if (!(await takeFromCap(demoChatsToday, DEMO_CHAT_DAILY_CAP))) {
+    await Promise.all([demoChatsThisHour.decrement("all"), DemoChat.deleteOne({ _id: demoId })]);
+    return "daily_limit";
+  }
+  return "claimed";
 }
 
 // ─── Tool dispatch ────────────────────────────────────────────────────────────
@@ -243,13 +283,15 @@ async function runAgentLoop(messages, isDemo) {
       tools: TOOLS,
       tool_choice: "auto",
       temperature: 0.1,
+      max_completion_tokens: isDemo ? DEMO_MAX_COMPLETION_TOKENS : MAX_COMPLETION_TOKENS,
     });
 
     const assistantMsg = response.choices[0].message;
     messages.push(assistantMsg);
 
     if (!assistantMsg.tool_calls?.length) {
-      return { reply: assistantMsg.content, actionPerformed, propertyId };
+      // Empty when the token cap ran out during the model's reasoning.
+      return { reply: assistantMsg.content || FALLBACK_REPLY, actionPerformed, propertyId };
     }
 
     const toolResults = await Promise.all(
@@ -276,7 +318,7 @@ async function runAgentLoop(messages, isDemo) {
   }
 
   return {
-    reply: "לא הצלחתי להשלים את הבקשה. נסה/י שוב.",
+    reply: FALLBACK_REPLY,
     actionPerformed,
     propertyId,
   };
@@ -293,19 +335,33 @@ export const handleChat = async (req, res) => {
         .status(400)
         .json({ error: "Missing 'message' in request body." });
     }
+    if (typeof message !== "string" || message.length > MAX_MESSAGE_LENGTH) {
+      return res
+        .status(400)
+        .json({ error: `'message' must be text of at most ${MAX_MESSAGE_LENGTH} characters.` });
+    }
+    if (!Array.isArray(history)) {
+      return res.status(400).json({ error: "'history' must be a list of messages." });
+    }
 
     if (!getGroqClient()) {
       return res.status(503).json({ message: "The AI assistant is not configured." });
     }
 
-    if (isDemo && (await isDemoChatOverHourlyCap())) {
+    const claim = isDemo ? await claimDemoChat(req.user.demoId) : null;
+    if (claim === "busy") {
       return res.status(429).json({
         code: "DEMO_CHAT_BUSY",
         message: "The demo chat is busy. Please try again later.",
       });
     }
-
-    if (isDemo && !(await claimDemoChat(req.user.demoId))) {
+    if (claim === "daily_limit") {
+      return res.status(429).json({
+        code: "DEMO_CHAT_DAILY_LIMIT",
+        message: "The demo chat has reached today's limit. Please try again tomorrow.",
+      });
+    }
+    if (claim === "used") {
       return res.status(403).json({
         code: "DEMO_CHAT_USED",
         message: "The demo allows one chat message.",
@@ -328,11 +384,19 @@ export const handleChat = async (req, res) => {
       reply,
       actionPerformed,
       ...(propertyId && { propertyId }),
-      updatedHistory: messages.slice(1), 
+      // The model's reasoning isn't needed for the next turn and makes up much
+      // of each message, so it's dropped to keep the history small.
+      updatedHistory: messages.slice(1).map(({ reasoning, ...message }) => message),
     });
   } catch (error) {
-    // The visitor got no answer, so give them their one message back.
-    if (isDemo) await DemoChat.deleteOne({ _id: req.user.demoId }).catch(() => {});
+    // Groq's own rate limit: on the free tier, tokens per minute and per day.
+    if (error.status === 429) {
+      console.error("Groq rate limit reached:", error.message);
+      return res.status(503).json({
+        code: "AI_BUSY",
+        message: "The AI assistant is busy. Please try again later.",
+      });
+    }
     console.error("Fatal error in handleChat pipeline:", error);
     return res.status(500).json({
       error: "Internal Server Error",

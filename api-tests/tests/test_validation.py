@@ -132,10 +132,8 @@ def test_chat_without_a_message_is_rejected_with_400_before_calling_the_model(ad
     assert response.json()["error"] == "Missing 'message' in request body."
 
 
-@known_bug("F5", "history is spread into an array unchecked; a non-array throws a TypeError, caught as a 500")
 def test_chat_with_a_history_that_is_not_a_list_is_rejected_with_400(admin_api):
-    # An object can't be spread into an array, so this fails before any call to
-    # Groq, whether or not the bug is fixed.
+    # Rejected before any call to Groq.
     response = admin_api.chat({"message": "שלום", "history": {"role": "user"}})
 
     assert_status(response, 400)

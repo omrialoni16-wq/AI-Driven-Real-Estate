@@ -1,14 +1,14 @@
 # Findings
 
-**15 findings recorded, 3 since fixed (F3, F10, F15). The 12 open ones: 5 crashes, 3 validation gaps, 4 design issues; 3 are medium severity, 9 are low. None allows access without logging in.**
+**15 findings recorded, 4 since fixed (F3, F5, F10, F15). The 11 open ones: 4 crashes, 3 validation gaps, 4 design issues; 3 are medium severity, 8 are low. None allows access without logging in.**
 
 | Group | Open | Findings | Covered by a test |
 |---|---|---|---|
-| Crashes: bad input causes a 500 | 5 | F1, F2, F4–F6 | 5 of 5 |
+| Crashes: bad input causes a 500 | 4 | F1, F2, F4, F6 | 4 of 4 |
 | Missing validation: bad input is accepted or ignored | 3 | F8, F9, F11 | 3 of 3 |
 | Design issues | 4 | F7, F12–F14 | 2 of 4 (F12 is non-deterministic, F14 is manual) |
-| **Total open** | **12** | | **10 findings, 12 test cases (all strict xfail)** |
-| [Fixed](#fixed) | 3 | F3, F10, F15 | F3's 3 tests now pass as regular tests |
+| **Total open** | **11** | | **9 findings, 11 test cases (all strict xfail)** |
+| [Fixed](#fixed) | 4 | F3, F5, F10, F15 | F3's 3 tests and F5's test now pass as regular tests |
 
 Weaknesses in the Real Estate API, found while building this test suite by reading the code and then confirming each one against a running server.
 
@@ -29,7 +29,6 @@ curl -s -c jar.txt -H 'Content-Type: application/json' \
 | [F1](#f1-an-id-that-isnt-an-objectid-causes-a-500) | An id that isn't an ObjectId causes a 500 | Low | ✔ ×3 |
 | [F2](#f2-an-invalid-value-in-an-update-causes-a-500) | An invalid value in an update causes a 500 | Low | ✔ |
 | [F4](#f4-a-non-numeric-minprice-causes-a-500) | A non-numeric `minPrice` causes a 500 | Low | ✔ |
-| [F5](#f5-a-chat-history-that-isnt-a-list-causes-a-500) | A chat `history` that isn't a list causes a 500 | Low | ✔ |
 | [F6](#f6-a-request-from-a-disallowed-origin-causes-a-500) | A request from a disallowed origin causes a 500 | Low | ✔ |
 | **Missing validation: bad input is accepted or ignored** | | | |
 | [F8](#f8-a-negative-price-is-accepted) | A negative price is accepted | **Medium** | ✔ |
@@ -42,6 +41,7 @@ curl -s -c jar.txt -H 'Content-Type: application/json' \
 | [F14](#f14-error-responses-expose-internal-error-messages) | Error responses expose internal error messages | Low | manual |
 | **[Fixed](#fixed)** | | | |
 | [F3](#f3-the-city-filter-treats-user-text-as-a-regular-expression) | The city filter treated user text as a regular expression | **Medium** | ✔ ×3, now passing |
+| [F5](#f5-a-chat-history-that-isnt-a-list-causes-a-500) | A chat `history` that wasn't a list caused a 500 | Low | ✔, now passing |
 | [F10](#f10-the-page-size-has-no-upper-limit) | The page size had no upper limit | **Medium** | code review |
 | [F15](#f15-the-whole-server-refuses-to-start-without-a-groq-api-key) | The whole server refused to start without a Groq API key | Low | CI setup |
 
@@ -82,16 +82,6 @@ A 500 is a finding even when nothing breaks. It tells the client "the server fai
 - **Severity:** Low. Public endpoint, wrong status code, no data affected.
 - **Reproduce:** `curl -s 'http://localhost:5001/api/search?minPrice=abc'`
 - **Test:** `test_search_and_filtering.py::test_search_with_a_non_numeric_min_price_is_rejected_with_400`
-
-### F5: A chat `history` that isn't a list causes a 500
-
-- **Input:** `POST /api/chat` with `{"message": "hi", "history": {}}`.
-- **What happens:** `...history` throws a `TypeError` (an object isn't iterable), caught as a `500`. A *string* history would instead be spread into single characters and sent to the model.
-- **What should happen:** `400`, "history must be an array of messages".
-- **Where:** [chatController.js:251](../backend/src/controllers/chatController.js#L251). `history` is never validated. See also F12.
-- **Severity:** Low. Admin-only endpoint, wrong status code.
-- **Reproduce:** `curl -s -b jar.txt -H 'Content-Type: application/json' -d '{"message":"hi","history":{}}' http://localhost:5001/api/chat`
-- **Test:** `test_validation.py::test_chat_with_a_history_that_is_not_a_list_is_rejected_with_400`
 
 ### F6: A request from a disallowed origin causes a 500
 
@@ -198,6 +188,17 @@ Kept for the record, with the fix. Their ids are not reused.
 - **Reproduce:** `curl -s 'http://localhost:5001/api/search?city=('` (500) and `curl -s 'http://localhost:5001/api/search?city=.'` (every property).
 - **Fixed:** `escapeRegex` in PropertyService.js escapes the text before it becomes a regex, in both services and in the AI agent's price search, so the city is matched literally.
 - **Tests:** `test_search_and_filtering.py::test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error` (both endpoints) and `::test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot`, now regular passing tests. The suite's own test data uses strictly alphanumeric city names because of this finding.
+
+### F5: A chat `history` that isn't a list causes a 500
+
+- **Input:** `POST /api/chat` with `{"message": "hi", "history": {}}`.
+- **What happens:** `...history` throws a `TypeError` (an object isn't iterable), caught as a `500`. A *string* history would instead be spread into single characters and sent to the model.
+- **What should happen:** `400`, "history must be an array of messages".
+- **Where:** `handleChat` in chatController.js. `history` was never validated. See also F12.
+- **Severity:** Low. Admin-only endpoint, wrong status code.
+- **Reproduce:** `curl -s -b jar.txt -H 'Content-Type: application/json' -d '{"message":"hi","history":{}}' http://localhost:5001/api/chat`
+- **Fixed:** `handleChat` answers `400` ("'history' must be a list of messages.") before any call to Groq, and also rejects a `message` that isn't text or is longer than 1000 characters.
+- **Test:** `test_validation.py::test_chat_with_a_history_that_is_not_a_list_is_rejected_with_400`, now a regular passing test.
 
 ### F10: The page size has no upper limit
 
