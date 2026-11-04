@@ -12,8 +12,6 @@ import {
 // to start.
 let groqClient = null;
 
-// The SDK's defaults (10 minutes, 2 retries) would keep a stuck request, and the
-// serverless function around it, running long after any answer is useful.
 const GROQ_TIMEOUT_MS = 20 * 1000;
 
 function getGroqClient() {
@@ -37,14 +35,10 @@ const PROPERTY_TYPES = [
 ];
 const MAX_TOOL_ITERATIONS = 8;
 const DEMO_MAX_TOOL_ITERATIONS = 4;
-// Output tokens per Groq call, reasoning included. Without a cap one prompt can
-// make the model write tens of thousands of tokens, and output is the priced part.
 const MAX_COMPLETION_TOKENS = 4096;
 const DEMO_MAX_COMPLETION_TOKENS = 2048;
 const AGENT_MODEL = "openai/gpt-oss-20b";
 const FALLBACK_REPLY = "לא הצלחתי להשלים את הבקשה. נסה/י שוב.";
-// Keeps each request well under express.json's 10kb limit (AIChat.jsx trims the
-// history it sends to fit next to a message this long).
 const MAX_MESSAGE_LENGTH = 1000;
 
 const CITY_MAP = {
@@ -192,12 +186,7 @@ DEMO MODE: this user is a portfolio visitor trying a read-only demo, and this is
 
 // ─── Demo: one message per demo session ──────────────────────────────────────
 
-// Across all visitors together, so Groq usage stays bounded even if someone
-// rotates IPs and demo sessions.
 const DEMO_CHAT_HOURLY_CAP = limitFromEnv("DEMO_CHAT_HOURLY_CAP", 10);
-// Groq's free tier allows about 200K tokens a day for the whole account, and a
-// demo message can use several thousand. This keeps visitors from using up the
-// quota the real admin's chat runs on too.
 const DEMO_CHAT_DAILY_CAP = limitFromEnv("DEMO_CHAT_DAILY_CAP", 20);
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -206,9 +195,6 @@ demoChatsThisHour.init({ windowMs: HOUR_MS });
 const demoChatsToday = new MongoRateLimitStore("demo-chat-daily");
 demoChatsToday.init({ windowMs: 24 * HOUR_MS });
 
-// Counts one more demo message against a cap shared by all visitors. The count
-// is one atomic update, so in a burst of parallel requests each gets its own
-// number and exactly `cap` of them get through.
 async function takeFromCap(counter, cap) {
   const { totalHits } = await counter.increment("all");
   if (totalHits <= cap) return true;
@@ -216,10 +202,6 @@ async function takeFromCap(counter, cap) {
   return false;
 }
 
-// Inserting the demoId succeeds once; a second insert is a duplicate key.
-// A claimed message is never given back, even if the chat then fails: Groq may
-// already have used tokens on it, and a refund would let failing requests repeat
-// outside the caps. The visitor can start a new demo session instead.
 // Answers "claimed", "used", "busy" or "daily_limit".
 async function claimDemoChat(demoId) {
   try {
@@ -229,7 +211,6 @@ async function claimDemoChat(demoId) {
     throw error;
   }
 
-  // Over a cap, the claim is given back so this session can try again later.
   if (!(await takeFromCap(demoChatsThisHour, DEMO_CHAT_HOURLY_CAP))) {
     await DemoChat.deleteOne({ _id: demoId });
     return "busy";
@@ -373,7 +354,6 @@ export const handleChat = async (req, res) => {
         role: "system",
         content: isDemo ? SYSTEM_PROMPT + DEMO_PROMPT_ADDENDUM : SYSTEM_PROMPT,
       },
-      // The demo is a single message, so any history the client sends is ignored.
       ...(isDemo ? [] : history), // spread as-is to preserve tool_calls in assistant messages
       { role: "user", content: message },
     ];
@@ -389,7 +369,6 @@ export const handleChat = async (req, res) => {
       updatedHistory: messages.slice(1).map(({ reasoning, ...message }) => message),
     });
   } catch (error) {
-    // Groq's own rate limit: on the free tier, tokens per minute and per day.
     if (error.status === 429) {
       console.error("Groq rate limit reached:", error.message);
       return res.status(503).json({

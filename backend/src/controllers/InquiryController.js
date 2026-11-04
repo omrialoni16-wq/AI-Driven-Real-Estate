@@ -11,8 +11,6 @@ const isClientError = (error) =>
 
 export const addInquiry = async (req, res) => {
   try {
-    // Honeypot: the "website" field is hidden from humans, so only bots fill it.
-    // Pretend success so they don't retry with a different payload.
     if (req.body?.website) {
       return res.status(201).json({ success: true });
     }
@@ -35,7 +33,6 @@ export const addInquiry = async (req, res) => {
 export const getInquiries = async (req, res) => {
   try {
     const { status, page, limit } = req.query;
-    // The demo admin gets made-up inquiries: real ones hold guests' contact details.
     const list = req.user.isDemo ? listDemoInquiries : listInquiries;
     const result = await list({ status, page, limit });
     res.status(200).json({ success: true, ...result });

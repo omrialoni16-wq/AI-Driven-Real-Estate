@@ -2,12 +2,8 @@ import Property from "../models/Property.js";
 import Inquiry from "../models/Inquiry.js";
 import { geocodeAddress } from "./GeocodeService.js";
 
-// The city filter is user text, matched literally: escaped before it becomes a
-// regex, so "(" or "." are plain characters and no pattern can make MongoDB
-// backtrack for a long time.
 export const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Without a cap, ?limit=100000 returns the whole collection in one response.
 const MAX_PAGE_SIZE = 100;
 
 export const fetchPropertiesWithPagination = async (

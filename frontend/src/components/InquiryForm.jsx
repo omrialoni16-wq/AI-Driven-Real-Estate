@@ -14,7 +14,6 @@ const InquiryForm = ({ property, onSuccess }) => {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
-  // Honeypot: hidden from humans, so only bots fill it in.
   const [website, setWebsite] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);

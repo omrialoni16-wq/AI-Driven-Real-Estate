@@ -16,8 +16,6 @@ const authLimiter = rateLimit({
   message: { message: "Too many attempts. Please try again later." },
 });
 
-// Separate from authLimiter so portfolio visitors trying the demo don't use up
-// the real admins' login attempts.
 const demoLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: limitFromEnv("DEMO_RATE_LIMIT_MAX", 20),

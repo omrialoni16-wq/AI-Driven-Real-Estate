@@ -39,8 +39,6 @@ export const addProperty = async (req, res) => {
     res.status(201).json(savedPropertyController);
   } catch (error) {
     console.error("Error adding property:", error);
-    // A validation message names the bad field, which the admin form needs;
-    // anything else is a server fault and its details stay in the log.
     if (error.name === "ValidationError" || error.name === "CastError") {
       return res.status(400).json({
         message: "Error adding property. Check your data.",

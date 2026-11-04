@@ -1,8 +1,6 @@
 import Property from "../models/Property.js";
 import { INQUIRY_STATUSES } from "../models/Inquiry.js";
 
-// What the demo admin sees in the inquiries panel instead of real guests'
-// contact details. Never stored: built on each request.
 const HOUR_MS = 60 * 60 * 1000;
 
 const DEMO_INQUIRIES = [

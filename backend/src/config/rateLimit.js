@@ -8,10 +8,6 @@ export const limitFromEnv = (name, fallback) => {
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
 };
 
-// express-rate-limit store kept in MongoDB, so every Vercel instance shares the
-// same counts. The default store is each instance's own memory: a new instance
-// (scale-out, cold start, redeploy) would start everyone at 0 again.
-// Each limiter needs its own instance, with its own prefix.
 export class MongoRateLimitStore {
   localKeys = false;
 
@@ -33,8 +29,6 @@ export class MongoRateLimitStore {
     return { totalHits: doc.hits, resetTime: doc.resetAt };
   }
 
-  // One atomic update: count one more hit, or start a new window if the last
-  // one has ended (MongoDB's TTL monitor can be a minute late deleting it).
   async increment(key) {
     const now = new Date();
     const windowOpen = { $gt: ["$resetAt", now] };

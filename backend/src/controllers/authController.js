@@ -6,19 +6,12 @@ import User from "../models/User.js";
 const TOKEN_MAX_AGE_MS = 3 * 60 * 60 * 1000; // 3 hours
 const DEMO_TOKEN_MAX_AGE_MS = 60 * 60 * 1000; // 1 hour
 
-// The demo admin has no row in the users collection: its identity lives only in
-// the JWT, and `isDemo` is what blockDemo and the inquiries/chat controllers check.
 const DEMO_USER = { name: "אדמין דמו", email: "demo@example.com" };
 
-// Valid bcrypt hash with no corresponding real password — used to equalize
-// login timing between "user not found" and "wrong password" so response
-// time can't be used to enumerate registered emails.
 const DUMMY_HASH = "$2b$10$CwTycUXWue0Thq9StjUM0uJ8x/Ax9U8f7q0j2u1yQ0m8b6nB6bU1O";
 
 const baseCookieOptions = {
   httpOnly: true,
-  // Vercel sets VERCEL=1, so the cookie stays https-only there even if
-  // NODE_ENV isn't set to production (same check as trust proxy in server.js).
   secure: process.env.NODE_ENV === "production" || !!process.env.VERCEL,
   sameSite: "lax",
 };
@@ -57,7 +50,6 @@ export const login = async (req, res) => {
 };
 
 export const demoLogin = (req, res) => {
-  // demoId identifies this one demo session, so the chat can allow it a single message.
   const token = jwt.sign(
     { userId: null, ...DEMO_USER, isDemo: true, demoId: crypto.randomUUID() },
     process.env.JWT_SECRET,

@@ -5,7 +5,6 @@ export const createInquiry = async (propertyId, data = {}) => {
   const property = await Property.exists({ _id: propertyId });
   if (!property) return null;
 
-  // Whitelist guest-controlled fields so the body can't set status or property.
   const { name, phone, email, message } = data;
   return await Inquiry.create({
     property: propertyId,

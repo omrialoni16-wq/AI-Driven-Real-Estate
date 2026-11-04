@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input";
 const WELCOME_MESSAGE =
   "היי! אני העוזר החכם שלך. אני יכול להוסיף מודעות חדשות, לחפש נכסים או לבדוק מחירי שוק — פשוט תשאל/י!";
 
-// The demo allows one message (enforced by the server too), so the welcome
-// says so up front and lists what the assistant can do.
+// The demo allows one message, so the welcome says so up front and lists what
+// the assistant can do.
 const DEMO_WELCOME_MESSAGE = `היי! זה מצב דמו, ואפשר לשלוח לי הודעה אחת בלבד, אז כדאי לבחור שאלה טובה 🙂
 
 הנה מה שאני יודע לעשות:
@@ -22,8 +22,6 @@ const DEMO_WELCOME_MESSAGE = `היי! זה מצב דמו, ואפשר לשלוח 
 
 // Same limit as MAX_MESSAGE_LENGTH in chatController.js.
 const MAX_MESSAGE_LENGTH = 1000;
-// The server accepts at most 10kb per request and the history grows with every
-// turn, so only the newest part that fits is sent.
 const MAX_HISTORY_BYTES = 5000;
 
 // Starts at a user message, so no tool result is sent without the call it answers.
@@ -108,7 +106,6 @@ function AIChat({ isDemo = false, onActionCompleted }) {
           ? "העוזר עמוס כרגע. אפשר לצאת ממצב הדמו ולהיכנס שוב בעוד כמה דקות."
           : "העוזר עמוס כרגע. נסה/י שוב בעוד כמה דקות.";
       } else if (isDemo) {
-        // The server doesn't give a failed demo message back; a new demo session has a new one.
         text = "אירעה שגיאה. כדי לנסות שוב, צא/י ממצב הדמו והיכנס/י מחדש.";
       }
       setMessages((prev) => [...prev, { text, sender: "ai" }]);
