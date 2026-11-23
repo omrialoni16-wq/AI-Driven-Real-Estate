@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Search, Banknote } from "lucide-react";
+import { PROPERTY_TYPES } from "@shared/constants";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,14 +11,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { PROPERTY_TYPES } from "@/lib/propertyTypes";
 
-const FilterBar = ({ filters, setFilters }) => {
+// Edits a draft; the listing changes only when the search is submitted.
+const FilterBar = ({ filters, onSearch }) => {
   const [draft, setDraft] = useState(filters);
 
   const handleSearch = (e) => {
     e.preventDefault();
-    setFilters(draft);
+    onSearch(draft);
   };
 
   return (

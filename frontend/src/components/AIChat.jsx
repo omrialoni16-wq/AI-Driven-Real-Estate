@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Bot, Send, X, MessageCircle, Sparkles } from "lucide-react";
+import { MAX_CHAT_MESSAGE_LENGTH } from "@shared/constants";
 
 import api from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -20,11 +21,11 @@ const DEMO_WELCOME_MESSAGE = `היי! זה מצב דמו, ואפשר לשלוח 
 
 אפשר לכתוב שאלה משלך או לבחור אחת מהדוגמאות למטה.`;
 
-// Same limit as MAX_MESSAGE_LENGTH in chatController.js.
-const MAX_MESSAGE_LENGTH = 1000;
+// The server accepts at most 10kb per request, so only the newest part of the
+// conversation that fits next to a full-length message is sent.
 const MAX_HISTORY_BYTES = 5000;
 
-// Starts at a user message, so no tool result is sent without the call it answers.
+// Starts at a user message, so the model never sees an answer without its question.
 function trimHistory(history) {
   const encoder = new TextEncoder();
   let start = 0;
@@ -96,7 +97,7 @@ function AIChat({ isDemo = false, onActionCompleted }) {
         text = "נשלחו יותר מדי הודעות דמו מהרשת הזו. נסה/י שוב מאוחר יותר.";
       } else if (code === "DEMO_CHAT_BUSY") {
         text = "צ'אט הדמו עמוס כרגע. נסה/י שוב בעוד כמה דקות.";
-        setIsDemoMessageUsed(false); // the server didn't count it
+        setIsDemoMessageUsed(false); // over the cap, the server gives the message back
       } else if (code === "DEMO_CHAT_DAILY_LIMIT") {
         text = "צ'אט הדמו הגיע למכסה היומית. נסה/י שוב מחר.";
       } else if (code === "ADMIN_CHAT_LIMIT") {
@@ -202,7 +203,7 @@ function AIChat({ isDemo = false, onActionCompleted }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-          maxLength={MAX_MESSAGE_LENGTH}
+          maxLength={MAX_CHAT_MESSAGE_LENGTH}
           placeholder={isInputLocked ? "הודעת הדמו נוצלה" : "הקלד/י הודעה…"}
           disabled={isInputLocked}
           className="rounded-full"

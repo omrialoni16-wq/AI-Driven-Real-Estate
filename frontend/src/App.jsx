@@ -6,11 +6,10 @@ import api, { isDemoReadOnly } from "@/lib/api";
 import { useAuth } from "@/context/AuthContext";
 import PropertyCard from "./components/PropertyCard";
 import PropertyCardSkeleton from "./components/PropertyCardSkeleton";
-import AddPropertyForm from "./components/AddPropertyForm";
+import PropertyForm from "./components/PropertyForm";
 import FilterBar from "./components/FilterBar";
 import Pagination from "./components/Pagination";
 import AIChat from "./components/AIChat";
-import EditPropertyForm from "./components/EditPropertyForm";
 import LoginForm from "./components/LoginForm";
 import AddAdminForm from "./components/AddAdminForm";
 import InquiryForm from "./components/InquiryForm";
@@ -33,11 +32,29 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 
+const PROPERTIES_PER_PAGE = 21;
+const INQUIRIES_PER_PAGE = 20;
+const DEFAULT_FILTERS = { city: "", maxPrice: "", type: "All" };
+
+// Only the filters that are set, as query parameters.
+const toQueryParams = ({ city, maxPrice, type }) => ({
+  ...(city.trim() && { city: city.trim() }),
+  ...(maxPrice && { maxPrice }),
+  ...(type !== "All" && { type }),
+});
+
+// Every failed admin action ends here. The demo's read-only refusals already
+// got a toast from the axios interceptor in lib/api.js.
+const reportError = (message, error) => {
+  if (isDemoReadOnly(error)) return;
+  console.error(message, error);
+  toast.error(message);
+};
+
 function App() {
   const { user, loginDemo, logout } = useAuth();
   const [isDemoLoggingIn, setIsDemoLoggingIn] = useState(false);
-  const [properties, setProperties] = useState([]);
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isAddOpen, setIsAddOpen] = useState(false);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [isAddAdminOpen, setIsAddAdminOpen] = useState(false);
   const [editingProperty, setEditingProperty] = useState(null);
@@ -49,110 +66,100 @@ function App() {
   const [inquiriesPage, setInquiriesPage] = useState(1);
   const [totalInquiries, setTotalInquiries] = useState(0);
   const [isInquiriesLoading, setIsInquiriesLoading] = useState(false);
-  const inquiriesPerPage = 20;
 
-  const [filters, setFilters] = useState({
-    city: "",
-    maxPrice: "",
-    type: "All",
-  });
-
+  // The listing on screen follows these three. Changing any of them reloads it;
+  // reloadCount is bumped after a change to the data itself.
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalProperties, setTotalProperties] = useState(0);
-  const propertiesPerPage = 21;
-  const [isLoading, setIsLoading] = useState(true);
-
-  const fetchProperties = async (page = 1, filtersToUse = filters) => {
-    setIsLoading(true);
-    try {
-      const queryParams = { page, limit: propertiesPerPage };
-
-      if (filtersToUse.city?.trim()) {
-        queryParams.city = filtersToUse.city;
-      }
-      if (filtersToUse.maxPrice) {
-        queryParams.maxPrice = filtersToUse.maxPrice;
-      }
-      if (filtersToUse.type !== "All") {
-        queryParams.type = filtersToUse.type;
-      }
-
-      const response = await api.get("/api/properties", {
-        params: queryParams,
-      });
-
-      const {
-        properties: propertiesData,
-        totalPages: pages,
-        totalProperties: total,
-      } = response.data;
-
-      setProperties(propertiesData || []);
-      setTotalPages(pages || 1);
-      setTotalProperties(total || 0);
-      setIsModalOpen(false);
-    } catch (error) {
-      console.error("Failed to fetch properties", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [reloadCount, setReloadCount] = useState(0);
+  const requestKey = JSON.stringify([filters, currentPage, reloadCount]);
+  // The last answer, tagged with the request it answers: until it matches
+  // requestKey, the page is loading.
+  const [listing, setListing] = useState(null);
+  const isLoading = listing?.requestKey !== requestKey;
+  const properties = listing?.properties ?? [];
+  const totalProperties = listing?.totalProperties ?? 0;
 
   useEffect(() => {
+    const key = JSON.stringify([filters, currentPage, reloadCount]);
+    const controller = new AbortController();
+
+    api
+      .get("/api/properties", {
+        params: { page: currentPage, limit: PROPERTIES_PER_PAGE, ...toQueryParams(filters) },
+        signal: controller.signal,
+      })
+      .then(({ data }) =>
+        setListing({ requestKey: key, properties: data.properties, totalProperties: data.totalProperties }),
+      )
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        console.error("Failed to fetch properties", error);
+        toast.error("לא ניתן היה לטעון את הנכסים. נסו לרענן את הדף.");
+        setListing({ requestKey: key, properties: [], totalProperties: 0 });
+      });
+
+    return () => controller.abort();
+  }, [filters, currentPage, reloadCount]);
+
+  const reloadListing = () => setReloadCount((count) => count + 1);
+
+  const applyFilters = (newFilters) => {
+    setFilters(newFilters);
     setCurrentPage(1);
-    fetchProperties(1, filters);
-  }, [filters]);
+  };
+
+  const goToPage = (page) => {
+    setCurrentPage(page);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // A new property is the newest, so it shows on page 1.
+  const showNewestFirst = () => {
+    setCurrentPage(1);
+    reloadListing();
+  };
 
   const handleDelete = async (propertyId) => {
-    const isConfirmed = window.confirm("האם אתה בטוח שברצונך למחוק נכס זה?");
-    if (isConfirmed) {
-      try {
-        await api.delete(`/api/properties/${propertyId}`);
-        fetchProperties(currentPage, filters);
-      } catch (error) {
-        if (isDemoReadOnly(error)) return;
-        console.error("Error deleting property:", error);
-        alert("לא ניתן היה למחוק את הנכס. נסה שוב.");
-      }
-    }
-  };
-
-  const handleAddProperty = async (newPropertyData) => {
+    if (!window.confirm("האם אתה בטוח שברצונך למחוק נכס זה?")) return;
     try {
-      await api.post("/api/properties", newPropertyData);
-      fetchProperties(1, filters);
-      setIsModalOpen(false);
+      await api.delete(`/api/properties/${propertyId}`);
+      reloadListing();
     } catch (error) {
-      if (isDemoReadOnly(error)) return;
-      console.error("Failed adding property:", error);
-      alert("לא ניתן היה להוסיף את הנכס. בדוק את קונסולת השרת.");
+      reportError("לא ניתן היה למחוק את הנכס. נסה שוב.", error);
     }
   };
 
-  const handleEditProperty = async (id, updatedData) => {
+  const handleAddProperty = async (newProperty) => {
     try {
-      await api.put(`/api/properties/${id}`, updatedData);
-      fetchProperties(currentPage, filters);
+      await api.post("/api/properties", newProperty);
+      setIsAddOpen(false);
+      showNewestFirst();
+    } catch (error) {
+      reportError("לא ניתן היה להוסיף את הנכס. בדוק את הפרטים ונסה שוב.", error);
+    }
+  };
+
+  const handleEditProperty = async (updatedProperty) => {
+    try {
+      await api.put(`/api/properties/${editingProperty._id}`, updatedProperty);
       setEditingProperty(null);
+      reloadListing();
     } catch (error) {
-      console.error("Error updating property in React:", error);
+      reportError("לא ניתן היה לשמור את השינויים. בדוק את הפרטים ונסה שוב.", error);
     }
   };
 
   const fetchInquiries = async (page = 1, status = inquiryStatusFilter) => {
     setIsInquiriesLoading(true);
     try {
-      const params = { page, limit: inquiriesPerPage };
-      if (status !== "all") {
-        params.status = status;
-      }
-      const response = await api.get("/api/inquiries", { params });
-      setInquiries(response.data.inquiries || []);
-      setTotalInquiries(response.data.totalInquiries || 0);
+      const params = { page, limit: INQUIRIES_PER_PAGE, ...(status !== "all" && { status }) };
+      const { data } = await api.get("/api/inquiries", { params });
+      setInquiries(data.inquiries);
+      setTotalInquiries(data.totalInquiries);
       setInquiriesPage(page);
     } catch (error) {
-      console.error("Failed to fetch inquiries", error);
+      reportError("לא ניתן היה לטעון את הפניות.", error);
     } finally {
       setIsInquiriesLoading(false);
     }
@@ -160,7 +167,7 @@ function App() {
 
   const openInquiries = () => {
     setIsInquiriesOpen(true);
-    fetchInquiries(1, inquiryStatusFilter);
+    fetchInquiries(1);
   };
 
   const handleInquiryStatusFilterChange = (status) => {
@@ -171,11 +178,9 @@ function App() {
   const handleInquiryStatusChange = async (id, status) => {
     try {
       await api.patch(`/api/inquiries/${id}`, { status });
-      fetchInquiries(inquiriesPage, inquiryStatusFilter);
+      fetchInquiries(inquiriesPage);
     } catch (error) {
-      if (isDemoReadOnly(error)) return;
-      console.error("Error updating inquiry status:", error);
-      alert("לא ניתן היה לעדכן את סטטוס הפנייה. נסה שוב.");
+      reportError("לא ניתן היה לעדכן את סטטוס הפנייה. נסה שוב.", error);
     }
   };
 
@@ -193,12 +198,6 @@ function App() {
     } finally {
       setIsDemoLoggingIn(false);
     }
-  };
-
-  const handlePaginationChange = (newPage) => {
-    setCurrentPage(newPage);
-    fetchProperties(newPage, filters);
-    window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
   return (
@@ -298,7 +297,7 @@ function App() {
           </div>
         </section>
 
-        <FilterBar filters={filters} setFilters={setFilters} />
+        <FilterBar filters={filters} onSearch={applyFilters} />
 
         {isLoading ? (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -306,7 +305,7 @@ function App() {
               <PropertyCardSkeleton key={i} />
             ))}
           </div>
-        ) : properties && properties.length > 0 ? (
+        ) : properties.length > 0 ? (
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {properties.map((item) => (
               <PropertyCard
@@ -314,8 +313,8 @@ function App() {
                 property={item}
                 isAdmin={!!user}
                 onDelete={handleDelete}
-                onEdit={(propertyToEdit) => setEditingProperty(propertyToEdit)}
-                onInquire={(propertyToInquire) => setInquiringProperty(propertyToInquire)}
+                onEdit={setEditingProperty}
+                onInquire={setInquiringProperty}
               />
             ))}
           </div>
@@ -336,15 +335,15 @@ function App() {
         )}
 
         <Pagination
-          propertiesPerPage={propertiesPerPage}
+          propertiesPerPage={PROPERTIES_PER_PAGE}
           totalProperties={totalProperties}
-          paginate={handlePaginationChange}
+          paginate={goToPage}
           currentPage={currentPage}
         />
       </div>
 
       {/* Add property dialog */}
-      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>הוספת נכס חדש</DialogTitle>
@@ -352,7 +351,7 @@ function App() {
               מלא את הפרטים כדי לפרסם מודעה חדשה.
             </DialogDescription>
           </DialogHeader>
-          <AddPropertyForm onAdd={handleAddProperty} />
+          <PropertyForm submitLabel="פרסום נכס" onSubmit={handleAddProperty} />
         </DialogContent>
       </Dialog>
 
@@ -369,10 +368,11 @@ function App() {
             </DialogDescription>
           </DialogHeader>
           {editingProperty && (
-            <EditPropertyForm
+            <PropertyForm
               property={editingProperty}
-              onUpdate={handleEditProperty}
-              onClose={() => setEditingProperty(null)}
+              submitLabel="שמור שינויים"
+              onSubmit={handleEditProperty}
+              onCancel={() => setEditingProperty(null)}
             />
           )}
         </DialogContent>
@@ -417,8 +417,8 @@ function App() {
             onStatusChange={handleInquiryStatusChange}
             currentPage={inquiriesPage}
             totalInquiries={totalInquiries}
-            inquiriesPerPage={inquiriesPerPage}
-            onPageChange={(page) => fetchInquiries(page, inquiryStatusFilter)}
+            inquiriesPerPage={INQUIRIES_PER_PAGE}
+            onPageChange={fetchInquiries}
           />
         </DialogContent>
       </Dialog>
@@ -467,7 +467,7 @@ function App() {
           {/* Floating add button */}
           <Button
             size="icon"
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => setIsAddOpen(true)}
             className="fixed bottom-8 right-8 z-40 size-14 rounded-full shadow-lg shadow-primary/30 transition-transform hover:scale-105 [&_svg:not([class*='size-'])]:size-6"
             aria-label="הוסף נכס"
           >
@@ -478,7 +478,7 @@ function App() {
             // A new key per account, so leaving the demo resets the chat.
             key={user.email}
             isDemo={!!user.isDemo}
-            onActionCompleted={() => fetchProperties(1, filters)}
+            onActionCompleted={showNewestFirst}
           />
         </>
       )}

@@ -1,9 +1,4 @@
-import { useEffect, useState } from "react";
-import { MapContainer, TileLayer, Marker, Popup } from "react-leaflet";
-import L from "leaflet";
-import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
-import markerIcon from "leaflet/dist/images/marker-icon.png";
-import markerShadow from "leaflet/dist/images/marker-shadow.png";
+import { lazy, Suspense, useEffect, useState } from "react";
 
 import api from "@/lib/api";
 import {
@@ -14,37 +9,35 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-});
+const LocationMap = lazy(() => import("./LocationMap"));
+
+const Placeholder = ({ children }) => (
+  <div className="flex h-72 items-center justify-center px-6 text-center text-sm text-muted-foreground">
+    {children}
+  </div>
+);
 
 const PropertyMapDialog = ({ property, open, onOpenChange }) => {
-  const [status, setStatus] = useState("idle");
-  const [coords, setCoords] = useState(null);
+  // { coords } or { failed: true } once the lookup has answered.
+  const [location, setLocation] = useState(null);
+  const hasCoords = !!location?.coords;
 
   useEffect(() => {
-    if (!open) return;
+    // Looked up once per card: the endpoint allows only a few lookups per visitor.
+    if (!open || hasCoords) return;
 
     const controller = new AbortController();
-    setStatus("loading");
-
     api
-      .get(`/api/properties/${property._id}/location`, {
-        signal: controller.signal,
-      })
-      .then((response) => {
-        setCoords({ lat: response.data.lat, lng: response.data.lng });
-        setStatus("success");
-      })
+      .get(`/api/properties/${property._id}/location`, { signal: controller.signal })
+      .then(({ data }) => setLocation({ coords: { lat: data.lat, lng: data.lng } }))
       .catch(() => {
-        setStatus("error");
+        if (!controller.signal.aborted) setLocation({ failed: true });
       });
 
     return () => controller.abort();
-  }, [open, property._id]);
+  }, [open, hasCoords, property._id]);
+
+  const coords = location?.coords;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -56,35 +49,15 @@ const PropertyMapDialog = ({ property, open, onOpenChange }) => {
           </DialogDescription>
         </DialogHeader>
 
-        {status === "loading" && (
-          <div className="flex h-72 items-center justify-center text-sm text-muted-foreground">
-            טוען מפה…
-          </div>
-        )}
+        {!location && <Placeholder>טוען מפה…</Placeholder>}
 
-        {status === "error" && (
-          <div className="flex h-72 items-center justify-center px-6 text-center text-sm text-muted-foreground">
-            לא ניתן היה לאתר את מיקום הנכס במפה
-          </div>
-        )}
+        {location?.failed && <Placeholder>לא ניתן היה לאתר את מיקום הנכס במפה</Placeholder>}
 
-        {status === "success" && coords && (
+        {coords && (
           <div className="h-72 w-full overflow-hidden rounded-xl">
-            <MapContainer
-              center={[coords.lat, coords.lng]}
-              zoom={10}
-              className="h-full w-full"
-            >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-              <Marker position={[coords.lat, coords.lng]}>
-                <Popup>
-                  {property.street}, {property.city}
-                </Popup>
-              </Marker>
-            </MapContainer>
+            <Suspense fallback={<Placeholder>טוען מפה…</Placeholder>}>
+              <LocationMap {...coords} label={`${property.street}, ${property.city}`} />
+            </Suspense>
           </div>
         )}
       </DialogContent>

@@ -1,13 +1,11 @@
 import { useState } from "react";
+import { CLOSED_INQUIRY_RETENTION_DAYS } from "@shared/constants";
 
 import api from "@/lib/api";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
-
-// Must match CLOSED_INQUIRY_RETENTION_DAYS in backend/src/models/Inquiry.js.
-const CLOSED_INQUIRY_RETENTION_DAYS = 180;
 
 const InquiryForm = ({ property, onSuccess }) => {
   const [name, setName] = useState("");
@@ -115,6 +113,7 @@ const InquiryForm = ({ property, onSuccess }) => {
         />
       </div>
 
+      {/* Honeypot: hidden from people, so only bots fill it in. */}
       <div className="absolute -left-[9999px] size-px overflow-hidden" aria-hidden="true">
         <label htmlFor="inquiry-website">Website</label>
         <input
