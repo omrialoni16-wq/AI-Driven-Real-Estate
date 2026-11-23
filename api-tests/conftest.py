@@ -108,7 +108,6 @@ def _login_problem(client: RealEstateApi, settings: Settings) -> str | None:
 #     or logs in as someone else with this client breaks every test that runs
 #     after it, and only in that order. Tests that change the session must use
 #     `logged_in_client` instead.
-# Full reasoning in LEARNING_NOTES.md, "The admin_api fixture".
 @pytest.fixture(scope="session")
 def admin_api(settings: Settings) -> Iterator[RealEstateApi]:
     """A client logged in as the test admin, shared by the whole run. Never change its session."""
@@ -136,7 +135,7 @@ def require_test_admin_login(require_server_reachable: None, admin_api: RealEsta
     """Stop the run up front if the test admin can't log in (admin_api does the check)."""
 
 
-# Upper bound on GET /api/search results (`.limit(1000)` in PropertyService.js).
+# Upper bound on GET /api/search results (MAX_SEARCH_RESULTS in backend/src/services/propertyService.js).
 # The leak check lists all properties through it, so it only works below this size.
 SEARCH_RESULT_CAP = 1000
 

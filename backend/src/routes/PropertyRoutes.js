@@ -1,66 +1,68 @@
 import express from "express";
-import rateLimit from "express-rate-limit";
 import {
   addProperty,
-  getAllProperties,
+  getProperties,
+  getPropertyLocation,
   removeProperty,
+  searchProperties,
   updateProperty,
-  getPropertiesByFilter,
-  getPropertyLocation
-} from "../controllers/PropertyController.js";
-
+} from "../controllers/propertyController.js";
 import { handleChat } from "../controllers/chatController.js";
 import { requireAuth } from "../middleware/requireAuth.js";
 import { blockDemo } from "../middleware/blockDemo.js";
-import { limitFromEnv, MongoRateLimitStore } from "../config/rateLimit.js";
+import { createLimiter } from "../config/rateLimit.js";
 
 const router = express.Router();
 
-const demoChatLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: limitFromEnv("DEMO_CHAT_RATE_LIMIT_MAX", 5),
-  store: new MongoRateLimitStore("demo-chat"),
+// Per IP, for the demo admin only. IP rotation gets around it, which is what
+// the caps across all visitors in chatController.js are for.
+const demoChatLimiter = createLimiter({
+  name: "demo-chat",
+  windowMinutes: 60,
+  envVar: "DEMO_CHAT_RATE_LIMIT_MAX",
+  defaultLimit: 5,
+  message: "Too many demo chat messages. Please try again later.",
+  code: "DEMO_CHAT_LIMIT",
   skip: (req) => !req.user?.isDemo,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { code: "DEMO_CHAT_LIMIT", message: "Too many demo chat messages. Please try again later." },
 });
 
-const adminChatLimiter = rateLimit({
-  windowMs: 60 * 60 * 1000,
-  limit: limitFromEnv("ADMIN_CHAT_RATE_LIMIT_MAX", 60),
-  store: new MongoRateLimitStore("admin-chat"),
+// Per account, for real admins: a stolen session can't call the model nonstop.
+const adminChatLimiter = createLimiter({
+  name: "admin-chat",
+  windowMinutes: 60,
+  envVar: "ADMIN_CHAT_RATE_LIMIT_MAX",
+  defaultLimit: 60,
+  message: "Too many chat messages. Please try again later.",
+  code: "ADMIN_CHAT_LIMIT",
   skip: (req) => !!req.user?.isDemo,
   keyGenerator: (req) => String(req.user.userId),
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { code: "ADMIN_CHAT_LIMIT", message: "Too many chat messages. Please try again later." },
 });
 
-const locationLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: limitFromEnv("LOCATION_RATE_LIMIT_MAX", 3),
-  store: new MongoRateLimitStore("location"),
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { message: "Too many map lookups. Please try again later." },
+// Public, and calls Nominatim for properties without saved coordinates.
+// Nominatim allows about one request per second.
+const locationLimiter = createLimiter({
+  name: "location",
+  windowMinutes: 15,
+  envVar: "LOCATION_RATE_LIMIT_MAX",
+  defaultLimit: 3,
+  message: "Too many map lookups. Please try again later.",
 });
 
-const searchLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  limit: limitFromEnv("SEARCH_RATE_LIMIT_MAX", 30),
-  store: new MongoRateLimitStore("search"),
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { message: "Too many searches. Please try again later." },
+// Public, and returns up to 1000 full listings per request.
+const searchLimiter = createLimiter({
+  name: "search",
+  windowMinutes: 15,
+  envVar: "SEARCH_RATE_LIMIT_MAX",
+  defaultLimit: 30,
+  message: "Too many searches. Please try again later.",
 });
 
-router.get("/properties", getAllProperties);
+router.get("/properties", getProperties);
 router.post("/properties", requireAuth, blockDemo, addProperty);
-router.delete("/properties/:id", requireAuth, blockDemo, removeProperty);
 router.put("/properties/:id", requireAuth, blockDemo, updateProperty);
-router.post("/chat", requireAuth, demoChatLimiter, adminChatLimiter, handleChat);
-router.get("/search", searchLimiter, getPropertiesByFilter);
+router.delete("/properties/:id", requireAuth, blockDemo, removeProperty);
 router.get("/properties/:id/location", locationLimiter, getPropertyLocation);
+router.get("/search", searchLimiter, searchProperties);
+router.post("/chat", requireAuth, demoChatLimiter, adminChatLimiter, handleChat);
 
 export default router;

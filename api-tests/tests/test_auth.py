@@ -12,7 +12,6 @@ from assertions import assert_status
 from client.redaction import JWT_PATTERN
 from data.factories import admin_payload
 from data.tokens import claims_of, sign_token
-from findings import known_bug
 
 # ─── Login ───────────────────────────────────────────────────────────────────
 
@@ -96,7 +95,6 @@ def test_logout_clears_the_cookie_and_ends_the_session_for_that_client(logged_in
     assert_status(logged_in_client.me(), 401)
 
 
-@known_bug("F13", "logout only clears the cookie; the JWT itself stays valid until it expires")
 def test_token_captured_before_logout_is_rejected_after_logout(logged_in_client, make_client):
     replaying_client = make_client()
     # Passed straight across, never stored in a local, so it can't appear in a report.

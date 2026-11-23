@@ -1,17 +1,17 @@
 {
-  "name": "backend",
+  "name": "real-estate-api",
   "version": "1.0.0",
-  "description": "",
+  "private": true,
+  "description": "Express + MongoDB API for the real estate listings app, with a Groq-powered AI assistant.",
+  "type": "module",
   "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon server.js",
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "nodemon server.js"
   },
-  "keywords": [],
-  "type": "module",
-  "author": "",
-  "license": "ISC",
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

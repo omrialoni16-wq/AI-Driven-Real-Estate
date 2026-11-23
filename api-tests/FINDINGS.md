@@ -1,222 +1,160 @@
 # Findings
 
-**15 findings recorded, 4 since fixed (F3, F5, F10, F15). The 11 open ones: 4 crashes, 3 validation gaps, 4 design issues; 3 are medium severity, 8 are low. None allows access without logging in.**
+**15 findings recorded while building this test suite, all 15 fixed.** 6 were medium severity and 9 low. None allowed access without logging in: every admin endpoint rejected every unauthenticated or forged request (`tests/test_authorization.py`).
 
-| Group | Open | Findings | Covered by a test |
+Each one was found by reading the code and then confirmed against a running server. While a finding was open, its test asserted the *correct* behaviour and was marked `@known_bug("Fn", ...)`, a strict xfail (see `findings.py`): the run stayed green, and the day the bug was fixed the test passed, `strict=True` failed the run, and the marker had to come off. `known_bug` refuses any id without a `### Fn:` section in this file, so the two can't drift apart. Ids are never reused.
+
+| ID | Finding | Severity | Covered by |
 |---|---|---|---|
-| Crashes: bad input causes a 500 | 4 | F1, F2, F4, F6 | 4 of 4 |
-| Missing validation: bad input is accepted or ignored | 3 | F8, F9, F11 | 3 of 3 |
-| Design issues | 4 | F7, F12–F14 | 2 of 4 (F12 is non-deterministic, F14 is manual) |
-| **Total open** | **11** | | **9 findings, 11 test cases (all strict xfail)** |
-| [Fixed](#fixed) | 4 | F3, F5, F10, F15 | F3's 3 tests and F5's test now pass as regular tests |
-
-Weaknesses in the Real Estate API, found while building this test suite by reading the code and then confirming each one against a running server.
-
-**How findings relate to tests.** Each finding with a test is covered by a test that asserts the *correct* behaviour and is marked `@known_bug("Fn", ...)`, a strict xfail (see `findings.py`). Today those tests report `XFAIL`: they fail, for the documented reason. The day a bug is fixed, its test passes, `strict=True` turns that into a failed run, and the marker (and this entry) must be removed. `known_bug` refuses any id that has no section in this file, so the two can't drift apart.
-
-**Reproducing.** Commands assume the test server is running (`python scripts/run_test_server.py`, port 5001). For admin-only requests, log in once and reuse the cookie:
-
-```bash
-curl -s -c jar.txt -H 'Content-Type: application/json' \
-  -d '{"email":"<TEST_ADMIN_EMAIL>","password":"<TEST_ADMIN_PASSWORD>"}' http://localhost:5001/api/auth/login
-```
-
-## Summary
-
-| ID | Finding | Severity | Test |
-|---|---|---|---|
-| **Crashes: bad input causes a 500** | | | |
-| [F1](#f1-an-id-that-isnt-an-objectid-causes-a-500) | An id that isn't an ObjectId causes a 500 | Low | ✔ ×3 |
-| [F2](#f2-an-invalid-value-in-an-update-causes-a-500) | An invalid value in an update causes a 500 | Low | ✔ |
-| [F4](#f4-a-non-numeric-minprice-causes-a-500) | A non-numeric `minPrice` causes a 500 | Low | ✔ |
-| [F6](#f6-a-request-from-a-disallowed-origin-causes-a-500) | A request from a disallowed origin causes a 500 | Low | ✔ |
-| **Missing validation: bad input is accepted or ignored** | | | |
-| [F8](#f8-a-negative-price-is-accepted) | A negative price is accepted | **Medium** | ✔ |
-| [F9](#f9-any-text-is-accepted-as-a-property-type) | Any text is accepted as a property type | Low | ✔ |
-| [F11](#f11-a-single-tag-filter-is-silently-ignored) | A single tag filter is silently ignored | Low | ✔ |
+| **Crashes: bad input caused a 500** | | | |
+| [F1](#f1-an-id-that-isnt-an-objectid-caused-a-500) | An id that isn't an ObjectId caused a 500 | Low | test ×3 |
+| [F2](#f2-an-invalid-value-in-an-update-caused-a-500) | An invalid value in an update caused a 500 | Low | test |
+| [F4](#f4-a-non-numeric-minprice-caused-a-500) | A non-numeric `minPrice` caused a 500 | Low | test |
+| [F5](#f5-a-chat-history-that-isnt-a-list-caused-a-500) | A chat `history` that isn't a list caused a 500 | Low | test |
+| [F6](#f6-a-request-from-a-disallowed-origin-caused-a-500) | A request from a disallowed origin caused a 500 | Low | test |
+| **Missing validation: bad input accepted or ignored** | | | |
+| [F3](#f3-the-city-filter-treated-user-text-as-a-regular-expression) | The city filter treated user text as a regular expression | **Medium** | test ×3 |
+| [F8](#f8-a-negative-price-was-accepted) | A negative price was accepted | **Medium** | test |
+| [F9](#f9-any-text-was-accepted-as-a-property-type) | Any text was accepted as a property type | Low | test |
+| [F11](#f11-a-single-tag-filter-was-silently-ignored) | A single tag filter was silently ignored | Low | test |
 | **Design issues** | | | |
-| [F7](#f7-some-errors-come-back-as-html-pages-with-stack-traces) | Some errors come back as HTML pages with stack traces | Low | ✔ |
-| [F12](#f12-the-chat-client-controls-the-whole-conversation-history) | The chat client controls the whole conversation history | **Medium** | code review |
-| [F13](#f13-logout-doesnt-revoke-the-session-token) | Logout doesn't revoke the session token | **Medium** | ✔ |
-| [F14](#f14-error-responses-expose-internal-error-messages) | Error responses expose internal error messages | Low | manual |
-| **[Fixed](#fixed)** | | | |
-| [F3](#f3-the-city-filter-treats-user-text-as-a-regular-expression) | The city filter treated user text as a regular expression | **Medium** | ✔ ×3, now passing |
-| [F5](#f5-a-chat-history-that-isnt-a-list-causes-a-500) | A chat `history` that wasn't a list caused a 500 | Low | ✔, now passing |
-| [F10](#f10-the-page-size-has-no-upper-limit) | The page size had no upper limit | **Medium** | code review |
-| [F15](#f15-the-whole-server-refuses-to-start-without-a-groq-api-key) | The whole server refused to start without a Groq API key | Low | CI setup |
+| [F7](#f7-some-errors-came-back-as-html-pages-with-stack-traces) | Some errors came back as HTML pages with stack traces | Low | test |
+| [F10](#f10-the-page-size-had-no-upper-limit) | The page size had no upper limit | **Medium** | code review |
+| [F12](#f12-the-chat-client-controlled-the-whole-conversation-history) | The chat client controlled the whole conversation history | **Medium** | code review |
+| [F13](#f13-logout-didnt-revoke-the-session-token) | Logout didn't revoke the session token | **Medium** | test |
+| [F14](#f14-error-responses-exposed-internal-error-messages) | Error responses exposed internal error messages | Low | test |
+| [F15](#f15-the-whole-server-refused-to-start-without-a-groq-api-key) | The whole server refused to start without a Groq API key | Low | CI setup |
 
-**Severity, in plain terms.** *Medium*: misuse can cause real harm (bad data shown to users, the server overloaded, access that outlives a logout). *Low*: the wrong status code, a confusing error, or information that helps an attacker a little. Nothing found allows access without logging in: every admin endpoint rejected every unauthenticated or forged request (`tests/test_authorization.py`).
+**Severity, in plain terms.** *Medium*: misuse could cause real harm (bad data shown to users, the server overloaded, access that outlives a logout). *Low*: the wrong status code, a confusing error, or information that helps an attacker a little.
 
 A 500 is a finding even when nothing breaks. It tells the client "the server failed" when the client sent bad input, it hides real server failures among input mistakes in the logs, and it usually means the code never considered that input.
 
+**The shared fix for F1, F2, F6, F7 and F14.** Each controller used to catch its own errors and answer 500 for most of them. Now controllers throw, and one error handler at the end of the Express chain ([errorHandler.js](../backend/src/middleware/errorHandler.js)) answers every error in the same JSON shape (`{ success: false, message }`): a Mongoose `CastError` or `ValidationError` is a 400, a body-parser error keeps its status, and anything else is a 500 whose details stay in the server log.
+
 ---
 
-## Crashes: bad input causes a 500
+## Crashes: bad input caused a 500
 
-### F1: An id that isn't an ObjectId causes a 500
+### F1: An id that isn't an ObjectId caused a 500
 
 - **Input:** a malformed id in the URL, e.g. `PUT /api/properties/not-an-id`. Same for `DELETE` and `GET .../location`.
-- **What happens:** `500` with `"error": "Cast to ObjectId failed for value \"not-an-id\"..."`.
-- **What should happen:** `400`, "invalid id". (A *well-formed* id that doesn't exist correctly gets `404`.)
-- **Where:** Mongoose throws a `CastError` before querying; each controller's catch block answers 500: [PropertyController.js:63](../backend/src/controllers/PropertyController.js#L63), [:83](../backend/src/controllers/PropertyController.js#L83), [:108](../backend/src/controllers/PropertyController.js#L108).
-- **Severity:** Low. Wrong status code and an internal message leaked; no data is affected.
-- **Reproduce:** `curl -s -b jar.txt -X DELETE http://localhost:5001/api/properties/not-an-id`
+- **What happened:** `500` with `"Cast to ObjectId failed for value \"not-an-id\"..."`. A *well-formed* id that doesn't exist correctly got `404`.
+- **Severity:** Low. Wrong status code and an internal message leaked; no data affected.
+- **Fix:** the error handler answers a `CastError` with `400` "Invalid id."
 - **Test:** `test_validation.py::test_a_malformed_id_is_rejected_with_400` (update, delete, location).
 
-### F2: An invalid value in an update causes a 500
+### F2: An invalid value in an update caused a 500
 
 - **Input:** `PUT /api/properties/<id>` with `{"rooms": -1}`.
-- **What happens:** `500` with `"error": "Validation failed: rooms: ... less than minimum"`. The value is correctly **not** saved.
-- **What should happen:** `400`, like the same value on create.
-- **Where:** `runValidators: true` rejects it, but the catch block in [PropertyController.js:61-66](../backend/src/controllers/PropertyController.js#L61-L66) treats every error as a server error.
-- **Severity:** Low. Data is protected; the client is told the server failed instead of what it did wrong.
-- **Reproduce:** `curl -s -b jar.txt -X PUT -H 'Content-Type: application/json' -d '{"rooms":-1}' http://localhost:5001/api/properties/<id>`
+- **What happened:** `500` with Mongoose's validation message. The value was correctly **not** saved (`runValidators: true`); only the status was wrong.
+- **Severity:** Low. The client was told the server failed instead of what it did wrong.
+- **Fix:** the error handler answers a `ValidationError` with `400`, naming the invalid fields.
 - **Test:** `test_validation.py::test_updating_a_property_with_an_invalid_value_is_rejected_with_400_and_not_saved`
 
-### F4: A non-numeric `minPrice` causes a 500
+### F4: A non-numeric `minPrice` caused a 500
 
-- **Input:** `GET /api/search?minPrice=abc` (also `maxPrice`, `minSize`, `maxSize` on the same endpoint).
-- **What happens:** `Number("abc")` is `NaN`, the `NaN` goes into the Mongo query, and the cast error is a `500`. (`GET /api/properties?maxPrice=abc` is fine: that code path drops the filter.)
-- **What should happen:** `400`, "minPrice must be a number".
-- **Where:** [PropertyService.js:145](../backend/src/service/PropertyService.js#L145) and the lines after it.
+- **Input:** `GET /api/search?minPrice=abc` (also `maxPrice`, `minSize`, `maxSize`, `rooms`, `floor`).
+- **What happened:** `Number("abc")` is `NaN`, the `NaN` went into the Mongo query, and the cast error was a `500`.
 - **Severity:** Low. Public endpoint, wrong status code, no data affected.
-- **Reproduce:** `curl -s 'http://localhost:5001/api/search?minPrice=abc'`
+- **Fix:** `buildPropertyQuery` in [propertyService.js](../backend/src/services/propertyService.js) parses every numeric filter and answers `400` "minPrice must be a number." for one that isn't.
 - **Test:** `test_search_and_filtering.py::test_search_with_a_non_numeric_min_price_is_rejected_with_400`
 
-### F6: A request from a disallowed origin causes a 500
+### F5: A chat `history` that isn't a list caused a 500
 
-- **Input:** any request with an `Origin` header that isn't in the allow-list, e.g. `Origin: https://evil.example`.
-- **What happens:** the CORS origin check throws an `Error`, and Express's default error handler turns it into a `500` HTML page with a stack trace (see F7).
-- **What should happen:** a normal refusal: call the CORS callback with `false` (the response simply lacks `Access-Control-Allow-Origin`, and the browser blocks it), or answer `403`.
-- **Where:** [server.js:33](../backend/server.js#L33).
-- **Severity:** Low. Browsers still block the cross-origin read, so this isn't a security hole, but every such request is logged as a server error.
-- **Reproduce:** `curl -s -H 'Origin: https://evil.example' 'http://localhost:5001/api/properties?limit=1'`
+- **Input:** `POST /api/chat` with `{"message": "hi", "history": {}}`.
+- **What happened:** spreading the object threw a `TypeError`, caught as a `500`. A *string* history would instead have been spread into single characters and sent to the model.
+- **Severity:** Low. Admin-only endpoint, wrong status code.
+- **Fix:** `handleChat` answers `400` before any call to the model, and also rejects a `message` that isn't text or is longer than 1000 characters.
+- **Test:** `test_validation.py::test_chat_with_a_history_that_is_not_a_list_is_rejected_with_400`
+
+### F6: A request from a disallowed origin caused a 500
+
+- **Input:** any request with an `Origin` that isn't allowed, e.g. `Origin: https://evil.example`.
+- **What happened:** the CORS origin check threw an `Error`, and Express's default handler turned it into a `500` HTML page with a stack trace (see F7).
+- **Severity:** Low. Browsers still blocked the cross-origin read, but every such request was logged as a server error.
+- **Fix:** [server.js](../backend/server.js) answers a disallowed origin normally, without CORS headers, so the browser blocks the response and nothing is logged as a failure.
 - **Test:** `test_validation.py::test_request_from_a_disallowed_origin_is_not_a_server_error`
 
-## Missing validation: bad input is accepted or ignored
+## Missing validation: bad input accepted or ignored
 
-### F8: A negative price is accepted
+### F3: The city filter treated user text as a regular expression
+
+- **Input:** `GET /api/search?city=(` or `?city=.` (same on `GET /api/properties`).
+- **What happened:** the city was compiled with `new RegExp(city)`. `(` was an invalid pattern (`500`), `.` matched **every** city, and a crafted pattern like `(a+)+$` could make the regex engine run for a very long time (ReDoS; inferred from the code, not tested).
+- **Severity:** Medium. Public, unauthenticated input reached a regex engine.
+- **Fix:** `escapeRegex` escapes the text before it becomes a `$regex`, so the city is matched literally. Every city filter (listings, search, the AI agent) goes through `buildPropertyQuery`.
+- **Tests:** `test_search_and_filtering.py::test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error` (both endpoints) and `::test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot`. The suite's own test cities are strictly alphanumeric because of this finding.
+
+### F8: A negative price was accepted
 
 - **Input:** `POST /api/properties` with `"price": -1000000`.
-- **What happens:** `201`; the listing is saved and shown publicly with a negative price.
-- **What should happen:** `400`. The schema already has minimums for `rooms`, `size` and `floor`, but not for `price`.
-- **Where:** [Property.js:6](../backend/src/models/Property.js#L6), no `min` on `price`.
-- **Severity:** Medium. Nonsense data reaches the public listing page and skews price statistics (the chat's `searchPrices` averages include it).
-- **Reproduce:** `curl -s -b jar.txt -H 'Content-Type: application/json' -d '{"img":"x","price":-1,"street":"s","city":"c","type":"דירה","rooms":1,"floor":1,"size":1}' http://localhost:5001/api/properties` (then delete the created id)
+- **What happened:** `201`; the listing was saved and shown publicly with a negative price, and skewed the AI assistant's price statistics.
+- **Severity:** Medium. Nonsense data reached the public listing page.
+- **Fix:** `min: 0` on `price` in [Property.js](../backend/src/models/Property.js), like `rooms`, `size` and `floor` already had.
 - **Test:** `test_validation.py::test_creating_a_property_with_one_invalid_field_is_rejected_with_400_naming_that_field[negative price]`
 
-### F9: Any text is accepted as a property type
+### F9: Any text was accepted as a property type
 
 - **Input:** `POST /api/properties` with `"type": "Castle"`.
-- **What happens:** `201`. The property then matches none of the type filters in the UI, so it can't be found by type.
-- **What should happen:** `400`. The AI chat's `addProperty` tool already restricts `type` to the six Hebrew values ([chatController.js:133](../backend/src/controllers/chatController.js#L133)); the REST endpoint doesn't.
-- **Where:** [Property.js:9](../backend/src/models/Property.js#L9), no `enum`.
-- **Severity:** Low. Admin-only input; causes listings that are hard to find, not a security problem.
-- **Reproduce:** as F8 with `"type":"Castle"`.
+- **What happened:** `201`. The listing then matched none of the type filters, so it couldn't be found by type.
+- **Severity:** Low. Admin-only input; listings that are hard to find.
+- **Fix:** `type` has an `enum` of the 20 types in the data, kept in [shared/constants.js](../shared/constants.js), which the frontend's forms and filter and the AI agent's tools use too. Before, the frontend and the agent knew only 6 of them.
 - **Test:** `test_validation.py::test_creating_a_property_with_one_invalid_field_is_rejected_with_400_naming_that_field[unknown property type]`
 
-### F11: A single tag filter is silently ignored
+### F11: A single tag filter was silently ignored
 
 - **Input:** `GET /api/search?tags=balcony` (one tag).
-- **What happens:** the filter is ignored and all properties are returned. Express 5 parses a single `tags=x` as a string, and the service only applies the filter when `Array.isArray(tags)`. Two or more tags (`?tags=a&tags=b`) arrive as an array and work.
-- **What should happen:** a single tag filters like several do (accept a string and wrap it in an array).
-- **Where:** [PropertyService.js:163](../backend/src/service/PropertyService.js#L163).
-- **Severity:** Low. Wrong search results, with no error to tell the user the filter was dropped.
-- **Reproduce:** compare `curl -s 'http://localhost:5001/api/search?tags=balcony'` with `...?tags=balcony&tags=api-test`.
-- **Test:** `test_search_and_filtering.py::test_search_by_tags_keeps_only_properties_that_have_every_tag`, where the one-tag case is the xfail and the two-tag case passes. The minimal pair shows that only the query encoding differs.
+- **What happened:** all properties were returned. Express parses a single `tags=x` as a string, and the service only filtered when `Array.isArray(tags)`. Two tags (`?tags=a&tags=b`) arrive as an array and worked.
+- **Severity:** Low. Wrong search results, with no error to say the filter was dropped.
+- **Fix:** `buildPropertyQuery` accepts a string or an array.
+- **Test:** `test_search_and_filtering.py::test_search_by_tags_keeps_only_properties_that_have_every_tag`, a minimal pair: the two-tag case always passed, the one-tag case was the known bug. Only the query encoding differs.
 
 ## Design issues
 
-### F7: Some errors come back as HTML pages with stack traces
+### F7: Some errors came back as HTML pages with stack traces
 
 - **Input:** malformed JSON (`{"city": "Haifa",`), a body over 10kb, or a disallowed origin (F6).
-- **What happens:** these errors never reach a controller. Express's default handler answers with an **HTML** page. When `NODE_ENV` isn't `production` it includes the full stack trace, with absolute file paths on the server (`/Users/.../backend/node_modules/body-parser/...`). Status codes are correct (400, 413).
-- **What should happen:** a final JSON error handler (`app.use((err, req, res, next) => ...)`) so every error has the same JSON shape and never includes a stack trace.
-- **Where:** [server.js](../backend/server.js), no error-handling middleware.
-- **Severity:** Low. Clients must handle two error formats. The stack traces disappear with `NODE_ENV=production`, but only if every deployment remembers to set it.
-- **Reproduce:** `curl -s -b jar.txt -H 'Content-Type: application/json' -d '{bad json' http://localhost:5001/api/properties`
-- **Test:** `test_validation.py::test_malformed_json_is_rejected_with_a_400_json_error`. The oversized-body case is covered for its status code by `test_creating_a_property_with_an_oversized_body_is_rejected_with_413`.
+- **What happened:** these errors never reached a controller. Express's default handler answered with an **HTML** page, and when `NODE_ENV` wasn't `production` it included the full stack trace, with absolute file paths on the server.
+- **Severity:** Low. Clients had to handle two error formats, and the stack traces disappeared only if every deployment remembered to set `NODE_ENV`.
+- **Fix:** the JSON error handler (see above), plus a JSON `404` for unknown paths.
+- **Test:** `test_validation.py::test_malformed_json_is_rejected_with_a_400_json_error`. The oversized body is covered by `test_creating_a_property_with_an_oversized_body_is_rejected_with_413`.
 
-### F12: The chat client controls the whole conversation history
-
-- **Input:** `POST /api/chat` with a `history` containing `{"role": "system", "content": "..."}` or fabricated `tool` results.
-- **What happens:** the client-supplied history is inserted into the model's context unchanged, including roles the client should never be able to write. A client can override the system prompt's rules or feed the agent fake tool results.
-- **What should happen:** keep the history on the server, or at minimum accept only `user`/`assistant` messages from the client and drop everything else.
-- **Where:** [chatController.js:251](../backend/src/controllers/chatController.js#L251).
-- **Severity:** Medium in principle, reduced here because only logged-in admins can reach `/api/chat`. It would become serious if the chat were ever opened to guests.
-- **Test:** none. Proving it means showing that the model *obeyed* an injected instruction, which is non-deterministic and costs a model call. Found by code review.
-
-### F13: Logout doesn't revoke the session token
-
-- **Input:** a session token copied before logout, sent again after logout.
-- **What happens:** `GET /api/auth/me` answers `200` with the admin's details.
-- **What should happen:** `401`. A logged-out session should be dead everywhere.
-- **Where:** [authController.js:79-82](../backend/src/controllers/authController.js#L79-L82) only calls `res.clearCookie`; [requireAuth.js:11](../backend/src/middleware/requireAuth.js#L11) only checks the signature and expiry, so the server has no record that the token was logged out.
-- **Severity:** Medium. A stolen token (e.g. from a shared computer or a leaked log) keeps admin access for up to 3 hours after the admin logs out; logout gives a false sense of security.
-- **Reproduce:**
-  ```bash
-  cp jar.txt stolen.txt                                                    # an attacker's copy of the cookie
-  curl -s -b jar.txt -c jar.txt -X POST http://localhost:5001/api/auth/logout
-  curl -s -b stolen.txt http://localhost:5001/api/auth/me                  # 200, not 401
-  ```
-- **Fix options (not applied):** a server-side denylist of logged-out token ids (`jti` claim) checked in `requireAuth`, or a `tokenVersion` on the user that logout increments. Both give up part of what makes a JWT stateless in exchange for a real logout. A shorter token lifetime narrows the window without closing it.
-- **Test:** `test_auth.py::test_token_captured_before_logout_is_rejected_after_logout`
-
-### F14: Error responses expose internal error messages
-
-- **Input:** any request that fails in the property controllers (e.g. F1, F2, or an invalid create).
-- **What happens:** the raw `error.message` is returned, e.g. `"apartments validation failed: ..."` or `"Cast to ObjectId failed ... at path \"_id\" for model \"apartments\""`, revealing collection names, the ODM in use, and internal field paths.
-- **What should happen:** a message written for the client ("rooms must be 0 or more"), with the internal detail only in the server log.
-- **Where:** [PropertyController.js](../backend/src/controllers/PropertyController.js). **Partly fixed:** the 500 responses no longer include `error.message`, and a non-validation failure on create is a plain 500. What remains is the 400 on create, which still returns Mongoose's validation message because it names the invalid field.
-- **Severity:** Low. It makes the next attack slightly easier; nothing is exposed directly.
-- **Test:** none of its own. The bodies are visible in the F1/F2 xfail output (`pytest --runxfail`). A strict "no internals" test would conflict with the useful part of the current messages (they name the invalid field), so it's left to the fix.
-
-## Fixed
-
-Kept for the record, with the fix. Their ids are not reused.
-
-### F3: The city filter treats user text as a regular expression
-
-- **Input:** the `city` query parameter on `GET /api/properties` and `GET /api/search`.
-- **What happens:** the text is compiled with `new RegExp(city)`, so it's interpreted as a pattern, not as text:
-  - `city=(` is an invalid pattern: `500` (`"Invalid regular expression: /(/"`).
-  - `city=.` is a wildcard: it matches **every** city.
-  - A crafted pattern (e.g. nested repetition like `(a+)+$`) can make the regex engine run for a very long time on long city names: the "ReDoS" class of bug. *Not tested; inferred from the code.*
-- **What should happen:** the text is matched literally (escape it before building the regex, or use a plain case-insensitive comparison), and an empty or odd value is never a 500.
-- **Where:** [PropertyService.js:14](../backend/src/service/PropertyService.js#L14) and [:135](../backend/src/service/PropertyService.js#L135), in two separate functions, so both need the fix.
-- **Severity:** Medium. Public, unauthenticated input reaches a regex engine: wrong results today, and a possible way to tie up the server.
-- **Reproduce:** `curl -s 'http://localhost:5001/api/search?city=('` (500) and `curl -s 'http://localhost:5001/api/search?city=.'` (every property).
-- **Fixed:** `escapeRegex` in PropertyService.js escapes the text before it becomes a regex, in both services and in the AI agent's price search, so the city is matched literally.
-- **Tests:** `test_search_and_filtering.py::test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error` (both endpoints) and `::test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot`, now regular passing tests. The suite's own test data uses strictly alphanumeric city names because of this finding.
-
-### F5: A chat `history` that isn't a list causes a 500
-
-- **Input:** `POST /api/chat` with `{"message": "hi", "history": {}}`.
-- **What happens:** `...history` throws a `TypeError` (an object isn't iterable), caught as a `500`. A *string* history would instead be spread into single characters and sent to the model.
-- **What should happen:** `400`, "history must be an array of messages".
-- **Where:** `handleChat` in chatController.js. `history` was never validated. See also F12.
-- **Severity:** Low. Admin-only endpoint, wrong status code.
-- **Reproduce:** `curl -s -b jar.txt -H 'Content-Type: application/json' -d '{"message":"hi","history":{}}' http://localhost:5001/api/chat`
-- **Fixed:** `handleChat` answers `400` ("'history' must be a list of messages.") before any call to Groq, and also rejects a `message` that isn't text or is longer than 1000 characters.
-- **Test:** `test_validation.py::test_chat_with_a_history_that_is_not_a_list_is_rejected_with_400`, now a regular passing test.
-
-### F10: The page size has no upper limit
+### F10: The page size had no upper limit
 
 - **Input:** `GET /api/properties?limit=1000000`.
-- **What happens:** every matching property is returned in one response. The 5000 cap applies only to the reported *count*, not to the query.
-- **What should happen:** `limit` capped (e.g. at 100), or rejected above the cap.
-- **Where:** [PropertyService.js:22](../backend/src/service/PropertyService.js#L22), `Math.max(1, ...)` with no `Math.min`.
-- **Severity:** Medium. Anyone, without logging in, can make the server load and serialize the whole collection in one request: an easy way to slow it down, and to scrape all the data at once.
-- **Fixed:** `limit` is capped at 100 (`MAX_PAGE_SIZE` in PropertyService.js). The frontend asks for 21.
-- **Test:** none. It can't be observed on the small test database; a test would need thousands of properties. Found by code review.
+- **What happened:** every matching property came back in one response.
+- **Severity:** Medium. Anyone, without logging in, could make the server load and serialize the whole collection in one request.
+- **Fix:** `parsePagination` in [pagination.js](../backend/src/utils/pagination.js) caps every page size at 100, for listings and inquiries alike. The frontend asks for 21.
+- **Test:** none. It can't be observed on the small test database. Found by code review.
 
-### F15: The whole server refuses to start without a Groq API key
+### F12: The chat client controlled the whole conversation history
+
+- **Input:** `POST /api/chat` with a `history` containing `{"role": "system", "content": "..."}` or made-up `tool` results.
+- **What happened:** the client's history went into the model's context unchanged, including roles a client should never write. A client could override the system prompt's rules or feed the agent fake tool results.
+- **Severity:** Medium in principle, reduced because only logged-in admins can reach `/api/chat`.
+- **Fix:** `sanitizeHistory` in [chatController.js](../backend/src/controllers/chatController.js) keeps only `user` and `assistant` messages with text content, and drops every other field. The history the server returns is sanitized the same way.
+- **Test:** none automated: proving the model *obeyed* an injected instruction is LLM evaluation, not a pass/fail test. The fix was checked by hand: a second turn whose history carried an injected `system` and `tool` message came back with only `user` and `assistant` messages.
+
+### F13: Logout didn't revoke the session token
+
+- **Input:** a session token copied before logout, sent again after logout.
+- **What happened:** `GET /api/auth/me` answered `200` with the admin's details. Logout only cleared the cookie, and `requireAuth` only checked the signature and expiry.
+- **Severity:** Medium. A stolen token (from a shared computer or a leaked log) kept admin access for up to 3 hours after the admin logged out.
+- **Fix:** every token now carries a unique `jti`. Logout records it in the `revoked_tokens` collection until the token would have expired anyway (a TTL index deletes it then), and `requireAuth` rejects revoked tokens and tokens without a `jti`. Only that one session ends; the admin's other sessions stay valid.
+- **Test:** `test_auth.py::test_token_captured_before_logout_is_rejected_after_logout`
+
+### F14: Error responses exposed internal error messages
+
+- **Input:** any request that failed in the property controllers (e.g. F1, F2, or an invalid create).
+- **What happened:** the raw `error.message` came back, e.g. `"apartments validation failed: ..."`, revealing collection names, the ODM in use, and internal field paths.
+- **Severity:** Low. It made the next attack slightly easier.
+- **Fix:** the error handler writes every client error itself. A validation error names only the invalid fields (`"Invalid or missing fields: price."`, plus a `fields` list); everything else goes to the server log.
+- **Test:** the create-validation test checks that `fields` names exactly the bad field and that the message has no Mongoose wording.
+
+### F15: The whole server refused to start without a Groq API key
 
 - **Input:** starting the backend with `GROQ_API_KEY` unset or empty.
-- **What happens:** the server crashes at startup with `Missing credentials. Please pass an apiKey...`. The OpenAI SDK client is created when `chatController.js` is imported, and `PropertyRoutes.js` imports it, so **every** endpoint goes down, including login and the public listing, not just the AI chat.
-- **What should happen:** an optional external integration must not be able to take down authentication and public listings. The rest of the API runs without the key, and only `/api/chat` answers with an error (e.g. `503`, "AI assistant not configured").
-- **Fixed:** the Groq client is created on the first chat request (`getGroqClient`). Without a key the rest of the API runs, and `/api/chat` answers `503` ("The AI assistant is not configured.").
-- **Where:** [chatController.js:8-11](../backend/src/controllers/chatController.js#L8-L11), imported at [PropertyRoutes.js:11](../backend/src/routes/PropertyRoutes.js#L11).
-- **Severity:** Low. No data or access is at risk, but a missing or revoked key for one optional feature takes down login and the public site.
-- **Reproduce:** start the backend with `GROQ_API_KEY=` (empty) and watch it exit.
-- **Test:** none. It's about process startup, which a black-box HTTP suite can't observe. Found while building CI: the workflow passes a non-secret placeholder key (`ci-placeholder-no-external-calls`) because the fast run never calls Groq.
+- **What happened:** the OpenAI SDK client was created when `chatController.js` was imported, and threw without a key, so **every** endpoint went down, including login and the public listings.
+- **Severity:** Low. No data or access at risk, but one optional feature's missing key took down the whole site.
+- **Fix:** the client is created on the first chat request (`getGroqClient`). Without a key, only `/api/chat` answers `503`.
+- **Test:** none. Process startup isn't observable over HTTP. Found while building CI, which runs the suite without any Groq key.

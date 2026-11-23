@@ -1,3 +1,4 @@
+import rateLimit from "express-rate-limit";
 import RateLimit from "../models/RateLimit.js";
 
 // Reads a rate-limit maximum from the environment. Blank counts as unset:
@@ -57,3 +58,17 @@ export class MongoRateLimitStore {
     await RateLimit.deleteOne({ _id: this.id(key) });
   }
 }
+
+// Every limiter in the app: counted in MongoDB, so all serverless instances
+// share the counts. `name` is the store's key prefix and must be unique.
+// `envVar` lets the test server raise the limit.
+export const createLimiter = ({ name, windowMinutes, envVar, defaultLimit, message, code, ...options }) =>
+  rateLimit({
+    windowMs: windowMinutes * 60 * 1000,
+    limit: limitFromEnv(envVar, defaultLimit),
+    store: new MongoRateLimitStore(name),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message, ...(code && { code }) },
+    ...options,
+  });

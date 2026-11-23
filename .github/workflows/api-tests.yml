@@ -1,6 +1,6 @@
 # Runs the API test suite (api-tests/) against a throwaway MongoDB on every push and PR.
 #
-# Needs no repository secrets: the database is a container that exists only
+# Needs no repository secrets: the database is a MongoDB process that exists only
 # for this job, and the JWT secret and admin password are generated per
 # run. That also means pull requests from forks run the full suite.
 #
@@ -30,7 +30,7 @@ jobs:
 
     env:
       API_BASE_URL: http://localhost:5001
-      # Both databases live in the service container; the names end in _test,
+      # Both databases live in that throwaway MongoDB; the names end in _test,
       # as the suite's safety guard requires.
       TEST_MONGO_URI: mongodb://localhost:27017/Properties_test
       TEST_AUTH_MONGO_URI: mongodb://localhost:27017/RealEstateApp_test

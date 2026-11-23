@@ -9,4 +9,4 @@ const rateLimitSchema = new mongoose.Schema({
 // MongoDB deletes the document once its window has ended.
 rateLimitSchema.index({ resetAt: 1 }, { expireAfterSeconds: 0 });
 
-export default mongoose.model("rate_limits", rateLimitSchema);
+export default mongoose.model("RateLimit", rateLimitSchema, "rate_limits");

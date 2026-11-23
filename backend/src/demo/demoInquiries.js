@@ -1,5 +1,7 @@
 import Property from "../models/Property.js";
 import { INQUIRY_STATUSES } from "../models/Inquiry.js";
+import { DEFAULT_INQUIRY_PAGE_SIZE } from "../services/inquiryService.js";
+import { pageInfo, parsePagination } from "../utils/pagination.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -18,7 +20,9 @@ const DEMO_INQUIRIES = [
   { name: "ליאת חדד", email: "liat.demo@example.com", status: "new", hoursAgo: 300, message: "האם הדירה משופצת? אפשר לקבל תמונות נוספות של המטבח?" },
 ];
 
-export const listDemoInquiries = async ({ status, page = 1, limit = 20 } = {}) => {
+// What the demo admin sees instead of real guests' contact details. Built on
+// each request, never stored.
+export const listDemoInquiries = async ({ status, page, limit } = {}) => {
   // Real properties, so each card shows a real address and the panel looks the
   // same as it does for a real admin.
   const properties = await Property.find()
@@ -44,15 +48,11 @@ export const listDemoInquiries = async ({ status, page = 1, limit = 20 } = {}) =
     ? all.filter((inquiry) => inquiry.status === status)
     : all;
 
-  // Same paging rules and response shape as listInquiries in InquiryService.js.
-  const pageNum = Math.max(1, Number(page) || 1);
-  const limitNum = Math.min(100, Math.max(1, Number(limit) || 20));
-  const skip = (pageNum - 1) * limitNum;
-
+  // Same paging rules and response shape as listInquiries.
+  const paging = parsePagination(page, limit, DEFAULT_INQUIRY_PAGE_SIZE);
   return {
-    inquiries: filtered.slice(skip, skip + limitNum),
+    inquiries: filtered.slice(paging.skip, paging.skip + paging.limit),
     totalInquiries: filtered.length,
-    totalPages: Math.ceil(filtered.length / limitNum),
-    currentPage: pageNum,
+    ...pageInfo(filtered.length, paging),
   };
 };

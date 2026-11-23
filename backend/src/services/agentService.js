@@ -1,10 +1,8 @@
 import Property from "../models/Property.js";
-import { escapeRegex, filterPropertiesService } from "./PropertyService.js";
+import { buildPropertyQuery, searchProperties } from "./propertyService.js";
 
 const DEFAULT_IMG =
   "https://images.pexels.com/photos/106399/pexels-photo-106399.jpeg";
-
-// ─── Private helpers ──────────────────────────────────────────────────────────
 
 function confidenceLevel(count) {
   return count >= 10 ? "high" : count >= 3 ? "medium" : "low";
@@ -37,9 +35,7 @@ export const agentAddProperty = async (args) => {
 // ─── searchPrices tool ────────────────────────────────────────────────────────
 
 export const agentSearchPrices = async ({ city, type, rooms }) => {
-  const match = {};
-  if (city?.trim()) match.city = { $regex: new RegExp(escapeRegex(city.trim()), "i") };
-  if (type?.trim()) match.type = type.trim();
+  const match = buildPropertyQuery({ city, type });
   if (rooms != null) {
     const r = Number(rooms);
     match.rooms = { $gte: r - 1, $lte: r + 1 };
@@ -107,7 +103,7 @@ export const agentSearchPrices = async ({ city, type, rooms }) => {
 // ─── searchProperties tool ────────────────────────────────────────────────────
 
 export const agentSearchProperties = async (filters) => {
-  const results = await filterPropertiesService(filters);
+  const results = await searchProperties(filters);
   const properties = results.slice(0, 5).map((p) => ({
     id: p._id,
     city: p.city,

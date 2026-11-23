@@ -26,7 +26,7 @@ def unique_city() -> str:
     return f"Testcity{unique_suffix()}"
 
 
-# Must be one of the type values the app uses (frontend/src/lib/propertyTypes.js).
+# Must be one of the type values the app uses (PROPERTY_TYPES in shared/constants.js).
 APARTMENT = "דירה"
 
 

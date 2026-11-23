@@ -3,7 +3,7 @@
 Why this isn't a full endpoints x credentials cross-product
 -----------------------------------------------------------
 Every protected route uses the same `requireAuth` middleware (checked in
-PropertyRoutes.js and authRoutes.js). That leaves two independent questions:
+propertyRoutes.js, inquiryRoutes.js and authRoutes.js). That leaves two independent questions:
 
   1. Is the middleware attached to each protected route?   -> one test per endpoint
   2. Does the middleware reject each kind of bad token?     -> one test per token kind

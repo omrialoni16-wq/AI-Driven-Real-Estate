@@ -9,7 +9,6 @@ import pytest
 
 from assertions import assert_status
 from data.factories import property_payload, unique_city
-from findings import known_bug
 
 
 
@@ -74,10 +73,7 @@ def test_search_combines_a_price_range_with_a_room_count(api, listing):
     "tags",
     [
         pytest.param(["balcony", "api-test"], id="two tags (repeated query key)"),
-        pytest.param(
-            ["balcony"], id="one tag (single query key)",
-            marks=known_bug("F11", "a single ?tags=x arrives as a string, fails Array.isArray, and is ignored"),
-        ),
+        pytest.param(["balcony"], id="one tag (single query key)"),
     ],
 )
 def test_search_by_tags_keeps_only_properties_that_have_every_tag(api, listing, tags):
@@ -114,14 +110,14 @@ def test_a_page_past_the_end_returns_200_with_no_properties(api, listing):
     assert (body["currentPage"], body["totalProperties"]) == (99, 3)
 
 
-# ─── User input reaching a regex / a number cast (F3 fixed, FINDINGS F4) ─────
+# ─── User input reaching a regex or a number cast (FINDINGS F3, F4) ─────────
 # The city filter is user text matched literally: the service escapes it before
-# building the regex. These tests were the strict xfails for the former F3.
+# building the regex. A numeric filter that isn't a number is a 400.
 
 
 @pytest.mark.parametrize("endpoint", ["list_properties", "search_properties"])
 def test_city_filter_with_an_unbalanced_parenthesis_is_not_a_server_error(api, endpoint):
-    # Both endpoints build the regex in separate service functions, so each needs its own fix.
+    # Both endpoints go through the same query builder; each is checked anyway.
     response = getattr(api, endpoint)(city="(")
 
     assert response.status_code < 500, f"city='(' caused HTTP {response.status_code}: {response.text[:200]}"
@@ -137,7 +133,6 @@ def test_city_filter_with_a_dot_matches_only_cities_containing_a_literal_dot(api
     assert created_property["_id"] not in returned_ids, "city='.' matched a city that contains no '.'"
 
 
-@known_bug("F4", "Number('abc') is NaN; the NaN reaches the Mongo query and the cast error is a 500")
 def test_search_with_a_non_numeric_min_price_is_rejected_with_400(api):
     response = api.search_properties(minPrice="abc")
 

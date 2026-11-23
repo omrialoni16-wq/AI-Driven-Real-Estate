@@ -1,16 +1,13 @@
 import mongoose from "mongoose";
+import { CLOSED_INQUIRY_RETENTION_DAYS } from "../../../shared/constants.js";
 
 export const INQUIRY_STATUSES = ["new", "in_progress", "closed"];
-
-// Guest contact details are personal data: keep them only as long as needed.
-// A closed inquiry is deleted this long after it was closed (shown to guests in InquiryForm.jsx).
-export const CLOSED_INQUIRY_RETENTION_DAYS = 180;
 
 const inquirySchema = new mongoose.Schema(
   {
     property: {
       type: mongoose.Schema.Types.ObjectId,
-      ref: "apartments",
+      ref: "Property",
       required: true,
       index: true,
     },
@@ -28,9 +25,9 @@ const inquirySchema = new mongoose.Schema(
     },
     message: { type: String, required: true, trim: true, maxlength: 2000 },
     status: { type: String, enum: INQUIRY_STATUSES, default: "new" },
-    // Set only while status is "closed". MongoDB's TTL monitor deletes the
-    // document once this is older than the retention period; documents
-    // without it (open inquiries) are never expired.
+    // Set only while status is "closed". Guest contact details are personal
+    // data, so MongoDB's TTL monitor deletes the inquiry once this is older
+    // than the retention period. Open inquiries never expire.
     closedAt: { type: Date },
   },
   { timestamps: true },
