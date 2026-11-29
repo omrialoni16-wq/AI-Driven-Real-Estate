@@ -10,7 +10,17 @@ const ADMINS = [
   // { name: "", email: "", password: "" },
 ];
 
+// Same minimum as setAdminPassword.js.
+const MIN_PASSWORD_LENGTH = 12;
+
 async function seed() {
+  // Check every entry before touching the DB, so a bad one doesn't leave a partial seed.
+  const tooShort = ADMINS.filter((admin) => String(admin.password ?? "").length < MIN_PASSWORD_LENGTH);
+  if (tooShort.length > 0) {
+    const emails = tooShort.map((admin) => admin.email || "(no email)").join(", ");
+    throw new Error(`Password must be at least ${MIN_PASSWORD_LENGTH} characters for: ${emails}. Nothing was changed.`);
+  }
+
   await authConnection.asPromise();
 
   for (const admin of ADMINS) {
