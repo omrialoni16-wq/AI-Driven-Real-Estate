@@ -94,7 +94,7 @@ function AIChat({ isDemo = false, onActionCompleted }) {
       if (code === "DEMO_CHAT_USED") {
         text = "הודעת הדמו כבר נוצלה בסשן הזה.";
       } else if (code === "DEMO_CHAT_LIMIT") {
-        text = "נשלחו יותר מדי הודעות דמו מהרשת הזו. נסה/י שוב מאוחר יותר.";
+        text = "הודעת הדמו כבר נוצלה מהרשת הזו. אפשר לנסות שוב מחר.";
       } else if (code === "DEMO_CHAT_BUSY") {
         text = "צ'אט הדמו עמוס כרגע. נסה/י שוב בעוד כמה דקות.";
         setIsDemoMessageUsed(false); // over the cap, the server gives the message back

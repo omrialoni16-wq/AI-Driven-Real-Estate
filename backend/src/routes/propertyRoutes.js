@@ -14,16 +14,21 @@ import { createLimiter } from "../config/rateLimit.js";
 
 const router = express.Router();
 
-// Per IP, for the demo admin only. IP rotation gets around it, which is what
-// the caps across all visitors in chatController.js are for.
+// Per IP, for the demo admin only. The one-message rule in chatController.js
+// is per demo session, and logging out and back in starts a new session, so
+// this is what stops one visitor from getting a message per login. A request
+// that fails (an error from the model, or a 403/429 that never reached it)
+// isn't counted, so after an error the visitor can log in again and retry.
+// IP rotation gets around it, which is what the caps across all visitors are for.
 const demoChatLimiter = createLimiter({
   name: "demo-chat",
-  windowMinutes: 60,
+  windowMinutes: 24 * 60,
   envVar: "DEMO_CHAT_RATE_LIMIT_MAX",
-  defaultLimit: 5,
+  defaultLimit: 1,
   message: "Too many demo chat messages. Please try again later.",
   code: "DEMO_CHAT_LIMIT",
   skip: (req) => !req.user?.isDemo,
+  skipFailedRequests: true,
 });
 
 // Per account, for real admins: a stolen session can't call the model nonstop.
