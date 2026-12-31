@@ -238,7 +238,7 @@ function App() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button variant="outline" className="h-10 rounded-xl">
-                    {`שלום, ${user.name}`}
+                    {`שלום, ${user.name || "admin"}`}
                     <ChevronDown />
                   </Button>
                 </DropdownMenuTrigger>
